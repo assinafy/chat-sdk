@@ -57,8 +57,8 @@ export class EnvelopesResource {
   }
 
   /**
-   * `POST /accounts/{accountId}/scheduled-sends` — staging; retain an envelope
-   * body plus send_at (ISO time or Unix seconds), without creating or charging.
+   * `POST /accounts/{accountId}/scheduled-sends` — retain an envelope
+   * body plus send_at (ISO time or Unix seconds, one hour to 90 days ahead), without creating or charging.
    * Returns ScheduledSend; manage it through assignments.listScheduledSends,
    * cancelScheduledSend and sendScheduledNow. Idempotency keys are not supported.
    */
@@ -68,7 +68,7 @@ export class EnvelopesResource {
     });
   }
 
-  /** `POST .../envelopes/{envelopeId}/signers/{signerId}/estimate-resend-cost` — staging; no body, charge or delivery; does not check reminder eligibility. */
+  /** `POST .../envelopes/{envelopeId}/signers/{signerId}/estimate-resend-cost` — no body, charge or delivery; does not check reminder eligibility. */
   estimateResendCost(accountId: string, envelopeId: string, signerId: string): Promise<ResendCostEstimate> {
     return this.http.post(`${paths.item(accountId, envelopeId)}/signers/${encodeURIComponent(signerId)}/estimate-resend-cost`);
   }

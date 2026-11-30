@@ -3,7 +3,7 @@
 This is the reference for the public surface of `@assinafy/chat-sdk`.
 The REST contracts follow the official OpenAPI document at
 [`https://api.assinafy.com.br/v1/docs/openapi.json`](https://api.assinafy.com.br/v1/docs/openapi.json)
-and the 147 production operations plus ten staging additions are indexed in the
+and all 158 published operations are indexed in the
 [API operation index](./API_COVERAGE.md).
 
 The client exposes the API operations plus pagination helpers, deprecated
@@ -190,7 +190,6 @@ created by `AssinafyClient`.
 | <a id="auth-verify-mfa"></a>`auth.verifyMfa(input)` | `POST /authentication/mfa/verify` | public | [`VerifyMfaInput`](#mfa-verify-request) | [`LoginResponse`](#login-response) |
 | <a id="auth-social-login"></a>`auth.socialLogin(input)` | `POST /authentication/social-login` | public | [`SocialLoginInput`](#social-login-request) | [`LoginResponse`](#login-response) |
 | <a id="auth-link-social-login"></a>`auth.linkSocialLogin(input)` | `POST /auth/link-social-login` | account | [`LinkSocialLoginInput`](#link-social-login-request) | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
-| <a id="auth-create-api-key"></a>`auth.createApiKey(password)` | `POST /users/api-keys` | account | [`{ password }`](#api-key-create-request) | [`ApiKeyRecord`](#api-key-response) |
 | <a id="auth-get-api-key"></a>`auth.getApiKey()` | `GET /users/api-keys` | account | path/query only | [`ApiKeyRecord \| null`](#api-key-response) |
 | <a id="auth-list-api-keys"></a>`auth.listApiKeys()` | SDK convenience over `GET /users/api-keys` | account | path/query only | [`ApiKeyRecord[]`](#api-key-response) |
 | <a id="auth-delete-api-key"></a>`auth.deleteApiKey()` | `DELETE /users/api-keys` | account | path/query only | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
@@ -310,6 +309,7 @@ Contract state is independent of document signing. Reads need OAuth
 | <a id="documents-get"></a>`documents.get(documentId, query?)` | `GET /documents/{documentId}` | account | optional [`expand`](#document-expansions-renders-and-guarded-creation) query | [`Document`](#document-response) |
 | <a id="documents-rename"></a>`documents.rename(documentId, name)` | `PATCH /documents/{documentId}` | account | [`{ name }`](#rename-document-request) | [`Document`](#document-response) |
 | <a id="documents-remove"></a>`documents.remove(documentId)` | `DELETE /documents/{documentId}` | account | path/query only | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
+| <a id="documents-cancel"></a>`documents.cancel(documentId)` | `PUT /documents/{documentId}/cancel` | account | path/query only | [`Document`](#document-response) |
 | <a id="documents-download"></a>`documents.download(documentId, artifactName)` | `GET /documents/{documentId}/download/{artifactName}` | account | path/query only | native [`Response`](#unwrapped-json-pagination-raw-responses-and-void) |
 | <a id="documents-thumbnail"></a>`documents.thumbnail(documentId, query?)` | `GET /documents/{documentId}/thumbnail` | account | optional [`artifact: "certificated"`](#document-expansions-renders-and-guarded-creation) query | native [`Response`](#unwrapped-json-pagination-raw-responses-and-void) |
 | <a id="documents-download-page"></a>`documents.downloadPage(documentId, pageId, query?)` | `GET /documents/{documentId}/pages/{pageId}/download` | account | optional [`artifact: "certificated"`](#document-expansions-renders-and-guarded-creation) query | native [`Response`](#unwrapped-json-pagination-raw-responses-and-void) |
@@ -749,7 +749,12 @@ also discards the recovery codes:
 }
 ```
 
-#### API key create request
+<a id="auth-create-api-key"></a>
+#### API key creation operation
+
+The published `POST /users/api-keys` operation accepts the request below and
+returns an [`ApiKeyRecord`](#api-key-response). It is not exposed by this SDK;
+create server credentials in the dashboard.
 
 ```json
 {
@@ -1177,7 +1182,9 @@ When supplied, `sort` is encoded as a query parameter under the API's
 Only `full_name` is required. `whatsapp_phone_number` is needed for WhatsApp
 verification or notification and `government_id` (CPF/CNPJ) for
 `DigitalCertificate` signers, or a valid CPF for `IdDocumentFaceMatchBasic`. Provide at least one reachable
-notification destination before assigning the signer.
+notification destination before assigning the signer. A supplied email must be
+deliverable; otherwise the API returns `400` with code `InvalidEmail`. The
+reserved address above is documentation-only.
 
 #### Update signer request
 
@@ -1364,6 +1371,17 @@ rejected before transport; the API enforces the 2,000-page limit.
   "name": "signed-services-contract.pdf"
 }
 ```
+
+#### Document cancellation response
+
+`documents.cancel(documentId)` sends `PUT /documents/{documentId}/cancel` with
+no request body. It is valid while a document is awaiting signatures or an
+identity decision and returns the complete [document payload](#document-response)
+with `status: "rejected_by_user"`, `is_closed: true`, and its assignment,
+files, pages, signers and history preserved.
+
+The API returns 400 for a state that cannot be cancelled and 409 when its
+envelope is open or the document is already closed.
 
 #### Document response
 
@@ -4349,9 +4367,8 @@ Explicit `collect` certificate requests reject before fetch.
 
 ## Scheduled sends and participant tracking
 
-These methods and `sign_as` are available on staging. Configure the supplied
-staging `baseUrl`; the SDK does not switch environments or fall back to production.
-All methods use workspace credentials. Watchers reject third-party OAuth;
+These methods and `sign_as` are part of the published API. All methods use
+workspace credentials. Watchers reject third-party OAuth;
 capacities and notification history need `documents:read`. Scheduling, listing
 scheduled sends, dispatching, cancelling and reminder estimates need `documents:write`.
 
@@ -4371,10 +4388,12 @@ scheduled sends, dispatching, cancelling and reminder estimates need `documents:
 ### Scheduled assignment request
 
 Upload the document, resolve its contacts, estimate the assignment cost, then
-schedule. `send_at` accepts an ISO date-time or Unix seconds. The other fields
+schedule. `send_at` accepts an ISO date-time or Unix seconds from one hour to
+90 days ahead. The other fields
 use the create-assignment shape, including collect `entries`, `message`,
 `copy_receivers` and `max_total_credits`. `method` defaults to `virtual`.
-Scheduled `expires_at` also accepts Unix seconds or null.
+Scheduled `expires_at` also accepts Unix seconds or null and must be at least
+two hours after `send_at`.
 
 ```json
 {
@@ -4405,7 +4424,8 @@ cancel it if the later worker must not try. No mutation is automatically retried
 
 Uses the full [envelope creation body](#envelope-create-request) plus `send_at`.
 The plan must support envelopes. Idempotency keys are not read by scheduling:
-each call creates a separate scheduled record.
+each call creates a separate scheduled record. Every document expiration must
+be at least two hours after `send_at`.
 
 ```json
 {
@@ -4423,7 +4443,8 @@ each call creates a separate scheduled record.
 All lifecycle methods return the complete record. `assignment_id` or
 `envelope_id` is populated after dispatch; the other remains null. Status is
 `pending`, `processing`, `sent`, `cancelled` or `failed`. `processed_at` is null
-until processed. Cancellation creates neither assignment nor envelope.
+until processed. `next_attempt_at` is set only when the daily signer-email limit
+postpones a pending send. Cancellation creates neither assignment nor envelope.
 
 ```json
 {
@@ -4436,6 +4457,7 @@ until processed. Cancellation creates neither assignment nor envelope.
   "assignment_id": null,
   "envelope_id": null,
   "failure_reason": null,
+  "next_attempt_at": null,
   "created_at": "2030-01-01T12:00:00Z",
   "processed_at": null
 }
@@ -4447,7 +4469,7 @@ Newest first, 20 per page by default; `perPage` accepts 1–100. An SDK example:
 
 ```json
 {
-  "data": [{ "resource": "scheduled_send", "id": "scheduled1", "type": "envelope", "document_ids": ["document1"], "status": "sent", "send_at": "2030-01-02T12:00:00Z", "assignment_id": null, "envelope_id": "envelope1", "failure_reason": null, "created_at": "2030-01-01T12:00:00Z", "processed_at": "2030-01-02T12:00:01Z" }],
+  "data": [{ "resource": "scheduled_send", "id": "scheduled1", "type": "envelope", "document_ids": ["document1"], "status": "sent", "send_at": "2030-01-02T12:00:00Z", "assignment_id": null, "envelope_id": "envelope1", "failure_reason": null, "next_attempt_at": null, "created_at": "2030-01-01T12:00:00Z", "processed_at": "2030-01-02T12:00:01Z" }],
   "pagination": { "currentPage": 1, "pageCount": 1, "perPage": 20, "totalCount": 1 }
 }
 ```
@@ -4528,7 +4550,7 @@ Deleted contacts are omitted. Closed documents, missing email, foreign contacts,
 invalid IDs or more than ten watchers return 400; unknown documents return 404.
 
 Signature image uploads preserve a Blob's MIME type; explicit `contentType`
-overrides it. PNG is supported in production; staging also publishes JPEG.
+overrides it. Both PNG and JPEG are supported.
 
 
 OAuth issuer identifiers must match exactly in discovery and callbacks, including

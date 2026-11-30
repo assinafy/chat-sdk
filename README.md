@@ -7,7 +7,7 @@
 [![npm version](https://img.shields.io/npm/v/@assinafy/chat-sdk.svg)](https://www.npmjs.com/package/@assinafy/chat-sdk)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-SDK TypeScript manual e sem dependências de runtime para 147 operações de produção e dez adicionais de staging da API Assinafy v1, OAuth 2.1, fluxos de assinatura, chat, cards e ferramentas de LLM.
+SDK TypeScript manual e sem dependências de runtime para as 158 operações publicadas da API Assinafy v1, OAuth 2.1, fluxos de assinatura, chat, cards e ferramentas de LLM.
 
 - [Referência completa: métodos e payloads](docs/API_REFERENCE.md)
 - [Mapa das operações](docs/API_COVERAGE.md)
@@ -54,6 +54,10 @@ const pdf = await client.documents.download(documentId, "certificated");
 5. Crie o assignment; isso inicia notificações e assinatura.
 6. Acompanhe por webhook ou polling limitado.
 7. Baixe `certificated`, `certificate-page`, `pades` ou `bundle` quando concluir.
+
+Enquanto estiver `pending_signature` ou `pending_identity_review`,
+`documents.cancel(documentId)` cancela e preserva o documento; `remove` também o
+exclui quando o status permitir.
 
 ```ts
 const signer = await client.signers.create(accountId, {
@@ -158,7 +162,7 @@ Envelopes agrupam documentos com `client.envelopes`: estime, crie com `max_total
 
 `accounts.get(accountId, { expand: "signing_features" })` informa os recursos habilitados. `accounts.getUsage`, políticas de notificação e preferências push não aceitam OAuth de terceiros. `signature.getTheme`/`downloadLogo` usam somente o código do signatário; `sendCertifiedCopy` envia ao contato original. `rotateEndpointSecret(..., { keep_previous: true })` mantém ambas as assinaturas por 24 horas.
 
-Em staging, use `assignments.schedule` ou `envelopes.schedule` com `send_at`, acompanhe com `assignments.listScheduledSends` e cancele com `cancelScheduledSend` ou antecipe com `sendScheduledNow`. Agendar não envia nem cobra; despachar usa os recursos atuais. `sign_as` define a capacidade do signatário; `getSignerCapacities` e `getNotificationHistory` retornam capacidades e entrega. `documents.setWatchers` configura contatos que recebem o status final; `envelopes.estimateResendCost` estima lembretes. [Fluxos e payloads](docs/API_REFERENCE.md#scheduled-sends-and-participant-tracking).
+Use `assignments.schedule` ou `envelopes.schedule` com `send_at`, acompanhe com `assignments.listScheduledSends` e cancele com `cancelScheduledSend` ou antecipe com `sendScheduledNow`. Agendar não envia nem cobra; despachar usa os recursos atuais. `sign_as` define a capacidade do signatário; `getSignerCapacities` e `getNotificationHistory` retornam capacidades e entrega. `documents.setWatchers` configura contatos que recebem o status final; `envelopes.estimateResendCost` estima lembretes. [Fluxos e payloads](docs/API_REFERENCE.md#scheduled-sends-and-participant-tracking).
 
 ## Chat, cards e LLM
 
@@ -174,7 +178,7 @@ npm run verify
 npm run test:integration
 ```
 
-`verify` roda tipos, lint, exemplo OAuth local, 90/90/90/75 de cobertura, build ESM/CJS e smoke do pacote. A suíte sandbox precisa de `ASSINAFY_API_KEY` e `ASSINAFY_ACCOUNT_ID`; testes que notificam exigem `ASSINAFY_TEST_NOTIFICATIONS=1`. Provas de produção são opt-in e usam credenciais separadas. OTP real, biometria e A1/A3 exigem destinatários consentidos e hardware/arquivos Web PKI.
+`verify` roda tipos, lint, exemplo OAuth local, 90/90/90/75 de cobertura, build ESM/CJS e smoke do pacote. A suíte sandbox precisa de `ASSINAFY_API_KEY` e `ASSINAFY_ACCOUNT_ID`; testes que notificam exigem opt-in, o cancelamento focado usa `ASSINAFY_TEST_DOCUMENT_CANCELLATION=1` e o fluxo de agendamento sem notificação usa `ASSINAFY_TEST_SCHEDULED_SENDS=1`, ambos com `ASSINAFY_TEST_EMAIL`. Provas de produção usam credenciais separadas. OTP real, biometria e A1/A3 exigem destinatários consentidos e hardware/arquivos Web PKI.
 
 ## Licença
 

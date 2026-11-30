@@ -97,7 +97,7 @@ describe("createChatTools", () => {
     const client = fakeClient();
     const tools = createChatTools(client);
     for (const sign_as of ["Witness", null]) {
-      const signers = [{ id: "s1", sign_as }];
+      const signers = [{ id: "s1", sign_as, embedded: true }];
       await runTool(tools, "create_assignment", { documentId: "d1", method: "virtual", signers });
       await runTool(tools, "estimate_assignment_cost", { documentId: "d1", signers });
       expect(client.assignments.create).toHaveBeenLastCalledWith("d1", expect.objectContaining({ signers }));

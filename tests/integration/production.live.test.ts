@@ -11,6 +11,7 @@ import { createLiveFetch, makeMinimalPdf } from "../setup.js";
 const enabled = process.env.ASSINAFY_TEST_PRODUCTION === "1";
 const apiKey = process.env.ASSINAFY_PRODUCTION_API_KEY;
 const accountId = process.env.ASSINAFY_PRODUCTION_ACCOUNT_ID ?? "";
+const testEmail = process.env.ASSINAFY_TEST_EMAIL;
 if (enabled && (!apiKey || !accountId)) {
   throw new Error("Production tests require ASSINAFY_PRODUCTION_API_KEY and ASSINAFY_PRODUCTION_ACCOUNT_ID");
 }
@@ -291,9 +292,15 @@ describeProduction("Assinafy API — opt-in disposable production resources", { 
     await root.remove();
   });
 
-  liveTest("creates, reads, updates and deletes a disposable signer without inviting them", async () => {
+  liveTest("creates, reads, updates and deletes a disposable signer without inviting them", async ({ skip }) => {
+    if (!testEmail) skip("Signer creation requires ASSINAFY_TEST_EMAIL with a deliverable address");
+    const email = testEmail!;
+    const matches = await request("signer lookup", () => client.signers.list(accountId, { search: email, perPage: 100 }));
+    if (matches.data.some((signer) => signer.email?.toLowerCase() === email.toLowerCase())) {
+      skip("The live-test address already belongs to a workspace contact");
+    }
     const signer = await request("signer creation", () => client.signers.create(accountId, {
-      full_name: "SDK Disposable Signer", email: `${runId}@example.com`,
+      full_name: "SDK Disposable Signer", email,
     }));
     const remove = retain(() => request("signer deletion", () => client.signers.remove(accountId, signer.id)));
     const fetched = await request("signer detail", () => client.signers.get(accountId, signer.id));
@@ -303,6 +310,100 @@ describeProduction("Assinafy API — opt-in disposable production resources", { 
     }));
     expect(updated.full_name).toBe("SDK Disposable Signer Updated");
     await remove();
+  });
+
+  liveTest("creates and cancels an Email assignment while preserving the document", async ({ skip }) => {
+    if (process.env.ASSINAFY_TEST_DOCUMENT_CANCELLATION !== "1" || !testEmail) {
+      skip("Email assignment cancellation requires ASSINAFY_TEST_DOCUMENT_CANCELLATION=1 and ASSINAFY_TEST_EMAIL");
+    }
+    const email = testEmail!;
+    const matches = await request("cancellation signer lookup", () => client.signers.list(accountId, {
+      search: email, perPage: 100,
+    }));
+    let signer = matches.data.find((item) => item.email?.toLowerCase() === email.toLowerCase());
+    let removeSigner: (() => Promise<void>) | undefined;
+    if (!signer) {
+      signer = await request("cancellation signer creation", () => client.signers.create(accountId, {
+        full_name: "SDK Disposable Signer", email,
+      }));
+      removeSigner = retain(() => request("cancellation signer deletion", () => client.signers.remove(accountId, signer!.id)));
+    }
+    const root = await createDocument("cancellation");
+    const estimate = await request("cancellation estimate", () => client.assignments.estimateCost(root.document.id, {
+      method: "virtual", signers: [{ verification_method: "Email", notification_methods: ["Email"] }],
+    }));
+    if (!estimate.has_sufficient_resources) skip("The workspace lacks resources for an Email assignment");
+    try {
+      await client.assignments.create(root.document.id, {
+        method: "virtual",
+        signers: [{ id: signer.id, verification_method: "Email", notification_methods: ["Email"], embedded: true }],
+      });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 429) {
+        skip("The workspace assignment window is rate-limited");
+      }
+      // eslint-disable-next-line preserve-caught-error -- API errors can contain private IDs and bearer URLs.
+      throw new Error(error instanceof ApiError
+        ? `Production cancellation assignment: HTTP ${error.status}`
+        : "Production cancellation assignment failed before a usable response");
+    }
+    const cancelled = await request("document cancellation", () => client.documents.cancel(root.document.id));
+    expect(cancelled.status).toBe("rejected_by_user");
+    expect(cancelled.is_closed).toBe(true);
+    await root.remove();
+    await removeSigner?.();
+  });
+
+  liveTest("schedules and cancels assignment and envelope sends without notifying", async ({ skip }) => {
+    if (process.env.ASSINAFY_TEST_SCHEDULED_SENDS !== "1" || !testEmail) {
+      skip("Scheduled-send lifecycle requires ASSINAFY_TEST_SCHEDULED_SENDS=1 and ASSINAFY_TEST_EMAIL");
+    }
+    const email = testEmail!;
+    const matches = await request("scheduled-send signer lookup", () => client.signers.list(accountId, {
+      search: email, perPage: 100,
+    }));
+    let signer = matches.data.find((item) => item.email?.toLowerCase() === email.toLowerCase());
+    let removeSigner: (() => Promise<void>) | undefined;
+    if (!signer) {
+      signer = await request("scheduled-send signer creation", () => client.signers.create(accountId, {
+        full_name: "SDK Disposable Signer", email,
+      }));
+      removeSigner = retain(() => request("scheduled-send signer deletion", () => client.signers.remove(accountId, signer!.id)));
+    }
+    const root = await createDocument("scheduled-send");
+    expect(await request("signer capacities", () => client.assignments.getSignerCapacities(root.document.id))).toEqual([]);
+    expect(await request("notification history", () => client.assignments.getNotificationHistory(root.document.id))).toEqual([]);
+    await request("watcher replacement", () => client.documents.setWatchers(root.document.id, [signer.id]));
+    expect((await request("watcher list", () => client.documents.listWatchers(root.document.id))).map((item) => item.id))
+      .toEqual([signer.id]);
+    await request("watcher clearing", () => client.documents.setWatchers(root.document.id, []));
+
+    const sendAt = new Date(Date.now() + 86_400_000).toISOString();
+    const assignmentSend = await request("assignment scheduling", () => client.assignments.schedule(root.document.id, {
+      send_at: sendAt,
+      method: "virtual",
+      signers: [{ id: signer.id, verification_method: "Email", notification_methods: ["Email"], embedded: true }],
+    }));
+    expect(assignmentSend.type).toBe("assignment");
+    expect(Object.hasOwn(assignmentSend, "next_attempt_at")).toBe(true);
+    const listed = await request("scheduled-send list", () => client.assignments.listScheduledSends(accountId, {
+      document_id: root.document.id,
+    }));
+    expect(listed.data.some((item) => item.id === assignmentSend.id)).toBe(true);
+    expect((await request("assignment scheduled-send cancellation", () =>
+      client.assignments.cancelScheduledSend(accountId, assignmentSend.id))).status).toBe("cancelled");
+
+    const envelopeSend = await request("envelope scheduling", () => client.envelopes.schedule(accountId, {
+      send_at: sendAt,
+      name: "SDK Disposable Scheduled Envelope",
+      signers: [{ id: signer.id, verification_method: "Email", notification_methods: ["Email"], embedded: true }],
+      documents: [{ id: root.document.id, method: "virtual", signer_ids: [signer.id] }],
+    }));
+    expect(envelopeSend.type).toBe("envelope");
+    expect((await request("envelope scheduled-send cancellation", () =>
+      client.assignments.cancelScheduledSend(accountId, envelopeSend.id))).status).toBe("cancelled");
+    await root.remove();
+    await removeSigner?.();
   });
 
   liveTest("creates, validates, updates and deletes a disposable field", async () => {

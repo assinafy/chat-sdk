@@ -25,28 +25,29 @@
 import type {
   ActionButton,
   ActionsBlock,
-  Card as CardShape,
   CardElement,
   DividerBlock,
-  DocumentPreview as DocumentPreviewShape,
   FieldsBlock,
   HeadingBlock,
   ImageBlock,
-  LinkButton as LinkButtonShape,
   RadioSelectBlock,
   SectionBlock,
   SelectBlock,
   SelectOption,
-  SignerStatus as SignerStatusShape,
   TableBlock,
   TextBlock,
 } from "./types.js";
+
+export type Card = Extract<CardElement, { type: "card" }>;
+export type LinkButton = Extract<CardElement, { type: "link-button" }>;
+export type DocumentPreview = Extract<CardElement, { type: "document-preview" }>;
+export type SignerStatus = Extract<CardElement, { type: "signer-status" }>;
 
 // ---------------------------------------------------------------------------
 // Canonical capitalized helpers.
 // ---------------------------------------------------------------------------
 
-export function Card(input: Omit<CardShape, "type">): CardShape {
+export function Card(input: Omit<Card, "type">): Card {
   return { type: "card", ...input };
 }
 
@@ -73,7 +74,7 @@ export function Fields(entries: FieldsBlock["fields"]): FieldsBlock {
   return { type: "fields", fields: entries };
 }
 
-export function LinkButton(input: Omit<LinkButtonShape, "type">): LinkButtonShape {
+export function LinkButton(input: Omit<LinkButton, "type">): LinkButton {
   return { type: "link-button", ...input };
 }
 
@@ -105,11 +106,11 @@ export function Option(input: SelectOption): SelectOption {
   return input;
 }
 
-export function DocumentPreview(input: Omit<DocumentPreviewShape, "type">): DocumentPreviewShape {
+export function DocumentPreview(input: Omit<DocumentPreview, "type">): DocumentPreview {
   return { type: "document-preview", ...input };
 }
 
-export function SignerStatus(signers: SignerStatusShape["signers"]): SignerStatusShape {
+export function SignerStatus(signers: SignerStatus["signers"]): SignerStatus {
   return { type: "signer-status", signers };
 }
 

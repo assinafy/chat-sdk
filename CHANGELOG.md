@@ -5,6 +5,35 @@ All notable changes to `@assinafy/chat-sdk` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.9.0] - 2026-11-30
+
+### Added
+
+- Document cancellation through `client.documents.cancel`, preserving the
+  cancelled document, its files and its history.
+
+### Changed
+
+- Scheduled sends, document watchers, signer capacities, notification history,
+  envelope reminder estimates and JPEG signature uploads follow the published
+  158-operation API contract.
+- Scheduled-send responses include `next_attempt_at`, and AI assignment and
+  template tools accept embedded signers.
+- The English guide provides a compact signing, OAuth, contracts, envelopes and
+  embedded-signing flow in fewer than 350 lines.
+- Development tooling uses current Node.js 24 types, Vitest 5.1.2, ESLint
+  10.16.0 and pinned CodeQL 4.39.5 actions.
+
+### Removed
+
+- Programmatic API-key creation. Create server credentials in the dashboard;
+  reading and deleting the current key remain available.
+
+### Fixed
+
+- Card entry-point declarations expose builder names in both TypeScript
+  namespaces without private generated types.
+
 ## [2.8.0] - 2026-11-24
 
 ### Added

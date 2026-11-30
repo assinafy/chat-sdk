@@ -867,7 +867,7 @@ export interface CostEstimate {
 // Assignments
 // ---------------------------------------------------------------------------
 
-/** Capacity recorded on an assignment signer (staging). Null or omission uses Sign. */
+/** Capacity recorded on an assignment signer. Null or omission uses Sign. */
 export type SignerCapacity =
   | "Sign" | "Approve" | "Acknowledge" | "Party" | "Witness" | "Intervening"
   | "Receipt" | "IssuerEndorserGuarantor" | "IssuerEndorserGuarantorSurety"
@@ -890,7 +890,7 @@ export interface SignerNotificationHistory {
   }>;
 }
 
-/** A deferred assignment or envelope, returned by the staging scheduled-send routes. */
+/** A deferred assignment or envelope. */
 export interface ScheduledSend {
   resource?: string;
   id: string;
@@ -901,6 +901,8 @@ export interface ScheduledSend {
   assignment_id: string | null;
   envelope_id: string | null;
   failure_reason: string | null;
+  /** A delayed retry after the workspace's daily signer-email limit, otherwise null. */
+  next_attempt_at: string | null;
   created_at: string;
   processed_at: string | null;
 }

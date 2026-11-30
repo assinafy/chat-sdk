@@ -920,6 +920,7 @@ const SIGNER_METHOD_PROPERTIES = {
 const ASSIGNMENT_SIGNER_PROPERTIES = {
   id: { type: "string", description: "Existing signer id." },
   step: { type: "integer", minimum: 1 },
+  embedded: { type: "boolean" },
   ...SIGNER_METHOD_PROPERTIES,
 } as const;
 
@@ -942,7 +943,7 @@ const SIGNER_CAPACITY_SCHEMA = {
     "IssuerEndorserGuarantor", "IssuerEndorserGuarantorSurety", "Surety", "PartySurety",
     "JointDebtor", "PartyJointDebtor", "ContractingParty", "ContractedParty", "Landlord",
     "Tenant", "Buyer", "Seller", "AttorneyInFact", "LegalRepresentative", "Employer", "Employee", null],
-  description: "Staging: signer capacity; omitted or null uses Sign.",
+  description: "Signer capacity; omitted or null uses Sign.",
 } as const;
 
 const ASSIGNMENT_SIGNER_SCHEMA = {

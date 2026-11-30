@@ -162,6 +162,11 @@ export class DocumentsResource {
     await this.http.delete<unknown>(paths.item(documentId));
   }
 
+  /** `PUT /documents/{documentId}/cancel` — cancel an open document and return its final state. */
+  cancel(documentId: string): Promise<Document> {
+    return this.http.put<Document>(`${paths.item(documentId)}/cancel`);
+  }
+
   /**
    * `GET /documents/{documentId}/download/{artifactName}` — download an
    * artifact: `original`, `certificated`, `certificate-page`, `pades` or `bundle`.
@@ -197,13 +202,13 @@ export class DocumentsResource {
     }));
   }
 
-  /** `GET /documents/{documentId}/watchers` — staging; ordered contacts following the document; OAuth applications are refused. */
+  /** `GET /documents/{documentId}/watchers` — ordered contacts following the document; OAuth applications are refused. */
   listWatchers(documentId: string): Promise<Signer[]> {
     return this.http.get(`${paths.item(documentId)}/watchers`);
   }
 
   /**
-   * `PUT /documents/{documentId}/watchers` — staging; replace with up to ten
+   * `PUT /documents/{documentId}/watchers` — replace with up to ten
    * workspace contact IDs, each with email. [] clears them. Returns Signer[].
    * Watchers receive a terminal-status email without a link or file. Closed
    * documents reject changes; OAuth applications cannot manage watchers.

@@ -138,19 +138,19 @@ export class AssignmentsResource {
     });
   }
 
-  /** `GET /documents/{documentId}/signer-capacities` — staging; signer IDs and capacities, or [] before assignment. */
+  /** `GET /documents/{documentId}/signer-capacities` — signer IDs and capacities, or [] before assignment. */
   getSignerCapacities(documentId: string): Promise<AssignmentSignerCapacity[]> {
     return this.http.get(`${paths.document(documentId)}/signer-capacities`);
   }
 
-  /** `GET /documents/{documentId}/notification-history` — staging; delivery/open times per signer, nullable until recorded. */
+  /** `GET /documents/{documentId}/notification-history` — delivery/open times per signer, nullable until recorded. */
   getNotificationHistory(documentId: string): Promise<SignerNotificationHistory[]> {
     return this.http.get(`${paths.document(documentId)}/notification-history`);
   }
 
   /**
-   * `POST /documents/{documentId}/scheduled-sends` — staging; retain an assignment
-   * until send_at (ISO time or Unix seconds). Returns ScheduledSend. Sends and
+   * `POST /documents/{documentId}/scheduled-sends` — retain an assignment
+   * until send_at (ISO time or Unix seconds, one hour to 90 days ahead). Returns ScheduledSend. Sends and
    * charges nothing now; the five-minute worker checks permissions and balances
    * again at dispatch. A document may have only one pending/processing send.
    */
@@ -162,7 +162,7 @@ export class AssignmentsResource {
     });
   }
 
-  /** `GET /accounts/{accountId}/scheduled-sends` — staging; assignments and envelopes, newest first; OAuth requires documents:write. */
+  /** `GET /accounts/{accountId}/scheduled-sends` — assignments and envelopes, newest first; OAuth requires documents:write. */
   async listScheduledSends(
     accountId: string,
     query: { document_id?: string; page?: number; perPage?: number } = {},
@@ -172,13 +172,13 @@ export class AssignmentsResource {
     }));
   }
 
-  /** `PUT .../scheduled-sends/{scheduledSendId}/cancel` — staging; cancel pending only; other states return 409. No charge or notification. */
+  /** `PUT .../scheduled-sends/{scheduledSendId}/cancel` — cancel pending only; other states return 409. No charge or notification. */
   cancelScheduledSend(accountId: string, scheduledSendId: string): Promise<ScheduledSend> {
     return this.http.put(`${paths.scheduled(accountId)}/${encodeURIComponent(scheduledSendId)}/cancel`);
   }
 
   /**
-   * `PUT .../scheduled-sends/{scheduledSendId}/send` — staging; dispatch now as
+   * `PUT .../scheduled-sends/{scheduledSendId}/send` — dispatch now as
    * the original scheduling member, charging and notifying as creation does.
    * A refused dispatch stays pending; cancel it to prevent the later attempt.
    * Never retried automatically. Non-pending sends return 409.

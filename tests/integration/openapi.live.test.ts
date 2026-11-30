@@ -43,10 +43,10 @@ describe("Assinafy production OpenAPI contract", () => {
         .filter((method) => HTTP_METHODS.has(method))
         .map((method) => `${method.toUpperCase()} ${path}`),
     );
-    const documented = [...coverage.split("## Staging additions")[0]!.matchAll(/^\| (GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) \| `([^`]+)` \|/gm)]
+    const documented = [...coverage.matchAll(/^\| (GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) \| `([^`]+)` \|/gm)]
       .map((match) => `${match[1]} ${match[2]}`);
 
-    expect(published).toHaveLength(147);
+    expect(published).toHaveLength(158);
     expect(new Set(documented).size).toBe(documented.length);
     expect(documented.sort()).toEqual(published.sort());
 

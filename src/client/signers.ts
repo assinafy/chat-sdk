@@ -71,6 +71,7 @@ export class SignersResource {
   /**
    * `POST /accounts/{accountId}/signers` — request `{ full_name, email?,
    * whatsapp_phone_number?, government_id? }`. Response: the new {@link Signer}.
+   * An undeliverable email returns `400` with code `InvalidEmail`.
    */
   async create(accountId: string, input: CreateSignerInput): Promise<Signer> {
     const { full_name, email, whatsapp_phone_number, government_id } = input;

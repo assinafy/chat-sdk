@@ -109,7 +109,7 @@ export interface EnvelopeResendResult {
   signer_id: string;
 }
 
-/** Staging: defer envelope creation; send_at is ISO 8601 or Unix seconds. */
+/** Defer envelope creation; send_at is ISO 8601 or Unix seconds, one hour to 90 days ahead. */
 export interface ScheduleEnvelopeInput extends CreateEnvelopeInput {
   send_at: string | number;
 }

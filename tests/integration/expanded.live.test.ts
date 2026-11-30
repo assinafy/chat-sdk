@@ -8,6 +8,7 @@ import { createLiveFetch, makeMinimalPdf } from "../setup.js";
 const enabled = process.env.ASSINAFY_TEST_PRODUCTION === "1";
 const apiKey = process.env.ASSINAFY_PRODUCTION_API_KEY;
 const accountId = process.env.ASSINAFY_PRODUCTION_ACCOUNT_ID ?? "";
+const testEmail = process.env.ASSINAFY_TEST_EMAIL;
 if (enabled && (!apiKey || !accountId)) {
   throw new Error("Production tests require ASSINAFY_PRODUCTION_API_KEY and ASSINAFY_PRODUCTION_ACCOUNT_ID");
 }
@@ -117,12 +118,19 @@ describeProduction("Assinafy API — usage, envelopes, embed origins and webhook
   });
 
   liveTest("lists envelopes and estimates a disposable draft without creating an invitation", async (context) => {
+    if (!testEmail) context.skip("Envelope estimate requires ASSINAFY_TEST_EMAIL with a deliverable address");
+    const email = testEmail!;
     const listed = await request("envelope list", () => client.envelopes.list(accountId, { search: runId, perPage: 1 }));
     expect(Array.isArray(listed.data)).toBe(true);
-    const signer = await request("estimate signer creation", () => client.signers.create(accountId, {
-      full_name: "SDK Disposable Signer", email: `${runId}@example.com`,
-    }));
-    const removeSigner = retain(() => request("estimate signer deletion", () => client.signers.remove(accountId, signer.id)));
+    const matches = await request("estimate signer lookup", () => client.signers.list(accountId, { search: email, perPage: 100 }));
+    let signer = matches.data.find((item) => item.email?.toLowerCase() === email.toLowerCase());
+    let removeSigner: (() => Promise<void>) | undefined;
+    if (!signer) {
+      signer = await request("estimate signer creation", () => client.signers.create(accountId, {
+        full_name: "SDK Disposable Signer", email,
+      }));
+      removeSigner = retain(() => request("estimate signer deletion", () => client.signers.remove(accountId, signer!.id)));
+    }
     const uploaded = await request("estimate draft upload", () => client.documents.upload(accountId, {
       filename: `${runId}.pdf`, body: makeMinimalPdf("SDK envelope estimate"), contentType: "application/pdf",
     }));
@@ -142,7 +150,7 @@ describeProduction("Assinafy API — usage, envelopes, embed origins and webhook
     expect((await request("draft after estimate", () => client.documents.get(uploaded.id))).status).toBe("metadata_ready");
     expect((await request("envelopes after estimate", () => client.envelopes.list(accountId, { search: runId }))).data.length).toBe(0);
     await removeDocument();
-    await removeSigner();
+    await removeSigner?.();
   });
 
   liveTest("creates, updates and removes only its own embedded signing origin", async (context) => {
@@ -197,11 +205,22 @@ describeProduction("Assinafy API — usage, envelopes, embed origins and webhook
     ["accounts.getUsage", () => anonymous.accounts.getUsage(probe)],
     ["accounts.getNotificationPolicy", () => anonymous.accounts.getNotificationPolicy(probe)],
     ["accounts.updateNotificationPolicy", () => anonymous.accounts.updateNotificationPolicy(probe, { owners_receive_all: false })],
+    ["documents.cancel", () => anonymous.documents.cancel(probe)],
+    ["assignments.getSignerCapacities", () => anonymous.assignments.getSignerCapacities(probe)],
+    ["assignments.getNotificationHistory", () => anonymous.assignments.getNotificationHistory(probe)],
+    ["assignments.schedule", () => anonymous.assignments.schedule(probe, { send_at: "2030-01-01T12:00:00Z", signers: [] })],
+    ["assignments.listScheduledSends", () => anonymous.assignments.listScheduledSends(probe)],
+    ["assignments.cancelScheduledSend", () => anonymous.assignments.cancelScheduledSend(probe, probe)],
+    ["assignments.sendScheduledNow", () => anonymous.assignments.sendScheduledNow(probe, probe)],
+    ["documents.listWatchers", () => anonymous.documents.listWatchers(probe)],
+    ["documents.setWatchers", () => anonymous.documents.setWatchers(probe, [])],
     ["users.getPushPreferences", () => anonymous.users.getPushPreferences()],
     ["users.updatePushPreferences", () => anonymous.users.updatePushPreferences({ SignerViewed: true })],
     ["envelopes.list", () => anonymous.envelopes.list(probe)],
     ["envelopes.create", () => anonymous.envelopes.create(probe, { name: "SDK probe", signers: [], documents: [] })],
     ["envelopes.estimateCost", () => anonymous.envelopes.estimateCost(probe, { name: "SDK probe", signers: [], documents: [] })],
+    ["envelopes.schedule", () => anonymous.envelopes.schedule(probe, { name: "SDK probe", send_at: "2030-01-01T12:00:00Z", signers: [], documents: [] })],
+    ["envelopes.estimateResendCost", () => anonymous.envelopes.estimateResendCost(probe, probe, probe)],
     ["envelopes.get", () => anonymous.envelopes.get(probe, probe)],
     ["envelopes.update", () => anonymous.envelopes.update(probe, probe, { name: "SDK probe" })],
     ["envelopes.remove", () => anonymous.envelopes.remove(probe, probe)],

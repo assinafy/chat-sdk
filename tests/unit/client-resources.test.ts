@@ -1177,13 +1177,12 @@ describe("AssinafyClient resource paths", () => {
 
   it("covers every authentication route and alias", async () => {
     const { client, requests } = makeClient([
-      {}, {}, {}, {}, { api_key: "masked" }, { api_key: "masked" }, {}, {}, {}, {}, {},
+      {}, {}, {}, { api_key: "masked" }, { api_key: "masked" }, {}, {}, {}, {}, {},
     ]);
 
     await client.auth.login({ email: "user@example.com", password: "old" });
     await client.auth.socialLogin({ provider: "google", token: "identity", has_accepted_terms: true });
     await client.auth.linkSocialLogin({ provider: "google", token: "identity" });
-    await client.auth.createApiKey("old");
     await client.auth.getApiKey();
     await expect(client.auth.listApiKeys()).resolves.toHaveLength(1);
     await client.auth.deleteApiKey();
@@ -1196,7 +1195,6 @@ describe("AssinafyClient resource paths", () => {
       "POST /v1/login",
       "POST /v1/authentication/social-login",
       "POST /v1/auth/link-social-login",
-      "POST /v1/users/api-keys",
       "GET /v1/users/api-keys",
       "GET /v1/users/api-keys",
       "DELETE /v1/users/api-keys",
@@ -1207,8 +1205,8 @@ describe("AssinafyClient resource paths", () => {
     ]);
   });
 
-  it("covers document upload, lookup, binaries, public routes, and removal", async () => {
-    const { client, requests } = makeClient([{}, {}, {}, {}, {}, {}, [], {}, {}, {}, {}]);
+  it("covers document upload, lookup, binaries, public routes, cancellation, and removal", async () => {
+    const { client, requests } = makeClient([{}, {}, {}, {}, {}, {}, [], {}, {}, {}, {}, {}]);
 
     await client.documents.upload("acct", {
       filename: "contract.pdf",
@@ -1224,6 +1222,7 @@ describe("AssinafyClient resource paths", () => {
     await client.documents.publicGet("doc 1");
     await client.documents.sendPublicToken("doc 1", { channel: "email", recipient: "signer@example.com" });
     await client.documents.statuses();
+    await client.documents.cancel("doc 1");
     await client.documents.remove("doc 1");
 
     expect(requests.map((request) => `${request.method} ${new URL(request.url).pathname}`)).toEqual([
@@ -1237,6 +1236,7 @@ describe("AssinafyClient resource paths", () => {
       "GET /v1/public/documents/doc%201",
       "PUT /v1/public/documents/doc%201/send-token",
       "GET /v1/documents/statuses",
+      "PUT /v1/documents/doc%201/cancel",
       "DELETE /v1/documents/doc%201",
     ]);
     const form = requests[0]!.body as FormData;
@@ -1244,6 +1244,7 @@ describe("AssinafyClient resource paths", () => {
     // The upload operation takes a single `file` part; the deprecated tags are not sent.
     expect([...form.keys()]).toEqual(["file"]);
     expect(new URL(requests[5]!.url).searchParams.get("sort")).toBe("-created_at");
+    expect(requests[10]!.body).toBeUndefined();
   });
 
   it("honors upload MIME overrides and rejects files over 25 MB before transport", async () => {

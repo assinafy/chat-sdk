@@ -160,7 +160,7 @@ export class SignatureResource {
 
   /**
    * `POST /signature` — upload a signature or initials image as the raw
-   * request body (`image/png`, or `image/jpeg` on staging). `type` selects the image
+   * request body (`image/png` or `image/jpeg`). `type` selects the image
    * kind; `reuse`, when supplied, updates the signer's reusable-signature
    * preference. Resolves on success.
    */

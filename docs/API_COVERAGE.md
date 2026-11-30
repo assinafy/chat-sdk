@@ -1,6 +1,6 @@
 # Assinafy v1 API operation index
 
-This index lists the 147 production Assinafy v1 operations and ten staging additions, their SDK methods, request and
+This index lists the 158 published Assinafy v1 operations, their SDK methods, request and
 response documentation, and authentication mode. Paths include the `/v1`
 prefix; SDK resource methods use a `baseUrl` that already contains it.
 
@@ -27,12 +27,12 @@ Authentication labels:
 | API group | Operations |
 | --- | ---: |
 | Accounts | 13 |
-| Assignments | 10 |
+| Assignments | 16 |
 | Authentication | 15 |
 | Contracts | 6 |
-| Documents | 18 |
+| Documents | 21 |
 | Embedded Signing | 6 |
-| Envelopes | 12 |
+| Envelopes | 14 |
 | Fields | 8 |
 | OAuth | 4 |
 | Signers | 5 |
@@ -41,7 +41,7 @@ Authentication labels:
 | Templates | 1 |
 | Users | 6 |
 | Webhooks | 15 |
-| **Total** | **147** |
+| **Total** | **158** |
 
 ## Operations
 
@@ -92,7 +92,7 @@ Authentication labels:
 | POST | `/v1/authentication/social-login` | `client.auth.socialLogin` | [Request](API_REFERENCE.md#auth-social-login) | [Unwrapped response](API_REFERENCE.md#auth-social-login) | Public |
 | POST | `/v1/auth/link-social-login` | `client.auth.linkSocialLogin` | [Request](API_REFERENCE.md#auth-link-social-login) | [Unwrapped response](API_REFERENCE.md#auth-link-social-login) | Bearer / API key |
 | GET | `/v1/users/api-keys` | `client.auth.getApiKey` | [Request](API_REFERENCE.md#auth-get-api-key) | [Unwrapped response](API_REFERENCE.md#auth-get-api-key) | Bearer / API key |
-| POST | `/v1/users/api-keys` | `client.auth.createApiKey` | [Request](API_REFERENCE.md#auth-create-api-key) | [Unwrapped response](API_REFERENCE.md#auth-create-api-key) | Bearer / API key |
+| POST | `/v1/users/api-keys` | Not exposed; create keys in the dashboard | [Request](API_REFERENCE.md#auth-create-api-key) | [Unwrapped response](API_REFERENCE.md#auth-create-api-key) | Bearer / API key |
 | DELETE | `/v1/users/api-keys` | `client.auth.deleteApiKey` | [Request](API_REFERENCE.md#auth-delete-api-key) | [Unwrapped response](API_REFERENCE.md#auth-delete-api-key) | Bearer / API key |
 
 ### Contracts
@@ -117,6 +117,7 @@ Authentication labels:
 | GET | `/v1/documents/statuses` | `client.documents.statuses` | [Request](API_REFERENCE.md#documents-statuses) | [Unwrapped response](API_REFERENCE.md#documents-statuses) | Bearer / API key |
 | GET | `/v1/documents/{documentId}` | `client.documents.get` | [Request](API_REFERENCE.md#documents-get) | [Unwrapped response](API_REFERENCE.md#documents-get) | Bearer / API key |
 | DELETE | `/v1/documents/{documentId}` | `client.documents.remove` | [Request](API_REFERENCE.md#documents-remove) | [Unwrapped response](API_REFERENCE.md#documents-remove) | Bearer / API key |
+| PUT | `/v1/documents/{documentId}/cancel` | `client.documents.cancel` | [Request](API_REFERENCE.md#documents-cancel) | [Unwrapped response](API_REFERENCE.md#document-response) | Bearer / API key |
 | PATCH | `/v1/documents/{documentId}` | `client.documents.rename` | [Request](API_REFERENCE.md#documents-rename) | [Unwrapped response](API_REFERENCE.md#documents-rename) | Bearer / API key |
 | GET | `/v1/documents/{documentId}/download/{artifactName}` | `client.documents.download` | [Request](API_REFERENCE.md#documents-download) | [Raw response](API_REFERENCE.md#documents-download) | Bearer / API key |
 | GET | `/v1/documents/{documentSignatureHash}/verify` | `client.documents.verify` | [Request](API_REFERENCE.md#documents-verify) | [Unwrapped response](API_REFERENCE.md#documents-verify) | Public |
@@ -347,11 +348,10 @@ for signing-method restrictions and the lifecycle through certification.
 | POST | `/v1/signers/downloads/{token}/resend` | `client.signature.resendCertifiedCopy` | [Request](API_REFERENCE.md#signature-resend-certified-copy) | [Response](API_REFERENCE.md#signature-resend-certified-copy) | Public |
 | POST | `/v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/test` | `client.webhooks.testEndpoint` | [Request](API_REFERENCE.md#webhooks-test-endpoint) | [Response](API_REFERENCE.md#webhooks-test-endpoint) | Bearer / API key |
 
-## Staging additions
+## Scheduled sends and participant tracking
 
-These ten operations are published by the staging API (157 operations total).
-Set `baseUrl` to the staging API's versioned base URL supplied for your workspace.
-Production retains the 147-operation contract above. No fallback changes hosts.
+These operations schedule assignments and envelopes, expose delivery and signer
+capacity state, manage document watchers, and estimate envelope reminder costs.
 
 | Method | Path | SDK method | Request | SDK response | Auth |
 | --- | --- | --- | --- | --- | --- |

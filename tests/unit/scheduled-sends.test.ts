@@ -20,12 +20,13 @@ const envelope = {
 
 describe("Scheduled sends and document participants", () => {
   it("preserves capacities for assignment creation, estimates and scheduling while dropping undeclared fields", async () => {
-    const { client, fetch } = setup({ id: "job", status: "pending", failure_reason: null });
+    const { client, fetch } = setup({ id: "job", status: "pending", failure_reason: null, next_attempt_at: null });
     const signers = [{ ...assignment.signers[0]!, unexpected: "omit" }];
     await client.assignments.create("d/x", { method: "virtual", signers });
     await client.assignments.estimateCost("d/x", { signers });
     const scheduled = await client.assignments.schedule("d/x", { ...assignment, signers, unexpected: true } as typeof assignment);
     expect(scheduled.failure_reason).toBeNull();
+    expect(scheduled.next_attempt_at).toBeNull();
     expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual({ method: "virtual", signers: assignment.signers });
     expect(JSON.parse(String(fetch.mock.calls[1]![1]?.body))).toEqual({ signers: [{ sign_as: "Witness" }] });
     expect(JSON.parse(String(fetch.mock.calls[2]![1]?.body))).toEqual(assignment);
