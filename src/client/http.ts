@@ -75,7 +75,7 @@ export interface ResponseWithMeta<T> {
  * User-Agent never drifts from the published version.
  */
 declare const __SDK_VERSION__: string | undefined;
-const VERSION = typeof __SDK_VERSION__ !== "undefined" ? __SDK_VERSION__ : "2.9.1";
+const VERSION = typeof __SDK_VERSION__ !== "undefined" ? __SDK_VERSION__ : "2.10.0";
 const DEFAULT_USER_AGENT = `@assinafy/chat-sdk/${VERSION}`;
 const RETRYABLE_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
 const RETRYABLE_METHOD = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -481,12 +481,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function readPagination(headers: Headers): Pagination | undefined {
   const current = headers.get("x-pagination-current-page");
   if (!current) return undefined;
+  const currentPage = responseInteger(current, 1, 1);
   return {
-    currentPage: Number(current),
-    pageCount: Number(headers.get("x-pagination-page-count") ?? 1),
-    perPage: Number(headers.get("x-pagination-per-page") ?? 0),
-    totalCount: Number(headers.get("x-pagination-total-count") ?? 0),
+    currentPage,
+    pageCount: responseInteger(headers.get("x-pagination-page-count"), currentPage, 1),
+    perPage: responseInteger(headers.get("x-pagination-per-page"), 0, 0),
+    totalCount: responseInteger(headers.get("x-pagination-total-count"), 0, 0),
   };
+}
+
+function responseInteger(value: string | null, fallback: number, minimum: number): number {
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number >= minimum ? number : fallback;
 }
 
 function readRateLimit(headers: Headers): RateLimit | undefined {

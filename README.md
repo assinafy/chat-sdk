@@ -7,7 +7,7 @@
 [![npm version](https://img.shields.io/npm/v/@assinafy/chat-sdk.svg)](https://www.npmjs.com/package/@assinafy/chat-sdk)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-SDK TypeScript manual e sem dependências de runtime para as 158 operações publicadas da API Assinafy v1, OAuth 2.1, fluxos de assinatura, chat, cards e ferramentas de LLM.
+SDK TypeScript manual e sem dependências de runtime para as 147 operações publicadas da API Assinafy v1, OAuth 2.1, fluxos de assinatura, chat, cards e ferramentas de LLM.
 
 - [Referência completa: métodos e payloads](docs/API_REFERENCE.md)
 - [Mapa das operações](docs/API_COVERAGE.md)

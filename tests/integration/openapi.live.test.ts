@@ -12,10 +12,8 @@ const DOCUMENT_STATS_ROW_KEYS = [
   "period",
   "signature_requests",
   "signature_requests_completed",
-  "signature_requests_notification_bypass",
   "signature_requests_notification_email",
   "signature_requests_notification_whatsapp",
-  "signature_requests_verification_bypass",
   "signature_requests_verification_digital_certificate",
   "signature_requests_verification_email",
   "signature_requests_verification_whatsapp",
@@ -46,7 +44,7 @@ describe("Assinafy production OpenAPI contract", () => {
     const documented = [...coverage.matchAll(/^\| (GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) \| `([^`]+)` \|/gm)]
       .map((match) => `${match[1]} ${match[2]}`);
 
-    expect(published).toHaveLength(158);
+    expect(published).toHaveLength(147);
     expect(new Set(documented).size).toBe(documented.length);
     expect(documented.sort()).toEqual(published.sort());
 

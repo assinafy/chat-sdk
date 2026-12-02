@@ -160,8 +160,10 @@ function renderElementHtml(el: CardElement): string {
   switch (el.type) {
     case "card":
       return renderHtml(el);
-    case "heading":
-      return `<h${el.level}>${escapeHtml(el.content)}</h${el.level}>`;
+    case "heading": {
+      const tag = el.level === 1 ? "h1" : el.level === 2 ? "h2" : "h3";
+      return `<${tag}>${escapeHtml(el.content)}</${tag}>`;
+    }
     case "text":
       return `<p>${escapeHtml(el.content)}</p>`;
     case "divider":

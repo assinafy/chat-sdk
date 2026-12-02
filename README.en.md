@@ -7,7 +7,7 @@
 [![npm version](https://img.shields.io/npm/v/@assinafy/chat-sdk.svg)](https://www.npmjs.com/package/@assinafy/chat-sdk)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A hand-written TypeScript SDK with zero runtime dependencies for all 158
+A hand-written TypeScript SDK with zero runtime dependencies for all 147
 published Assinafy v1 operations, OAuth 2.1, signing workflows, chat, cards,
 and LLM tools.
 

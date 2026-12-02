@@ -56,6 +56,10 @@ jobs:
             echo "::error::$tag is not an existing Git tag."
             exit 1
           fi
+          if [ "$(git rev-parse HEAD)" != "$(git rev-list -n 1 "$tag")" ]; then
+            echo "::error::Checked-out commit must match $tag."
+            exit 1
+          fi
           echo "Tag and package.json both at version $pkg_version"
 
       - name: Verify tag commit belongs to main

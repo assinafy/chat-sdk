@@ -1,13 +1,11 @@
 # Assinafy v1 API operation index
 
-This index lists the 158 published Assinafy v1 operations, their SDK methods, request and
+This index lists the 147 published Assinafy v1 operations, their SDK methods, request and
 response documentation, and authentication mode. Paths include the `/v1`
 prefix; SDK resource methods use a `baseUrl` that already contains it.
 
-Two sections after the tables record where the SDK's HTTP surface goes beyond
-the published document: one endpoint the document omits, and the optional query
-parameters some list methods forward. Everything else the SDK sends is declared
-below.
+Sections after the tables record live compatibility routes that are absent from
+the published document and optional query parameters some list methods forward.
 
 OpenAPI source:
 [https://api.assinafy.com.br/v1/docs/openapi.json](https://api.assinafy.com.br/v1/docs/openapi.json).
@@ -28,7 +26,7 @@ Authentication labels:
 | --- | ---: |
 | Accounts | 13 |
 | Assignments | 16 |
-| Authentication | 15 |
+| Authentication | 4 |
 | Contracts | 6 |
 | Documents | 21 |
 | Embedded Signing | 6 |
@@ -41,7 +39,7 @@ Authentication labels:
 | Templates | 1 |
 | Users | 6 |
 | Webhooks | 15 |
-| **Total** | **158** |
+| **Total** | **147** |
 
 ## Operations
 
@@ -80,20 +78,9 @@ Authentication labels:
 | Method | Path | SDK method | Request | SDK response | Auth |
 | --- | --- | --- | --- | --- | --- |
 | POST | `/v1/login` | `client.auth.login` | [Request](API_REFERENCE.md#auth-login) | [Unwrapped response](API_REFERENCE.md#auth-login) | Public |
-| POST | `/v1/authentication/mfa/verify` | `client.auth.verifyMfa` | [Request](API_REFERENCE.md#auth-verify-mfa) | [Unwrapped response](API_REFERENCE.md#auth-verify-mfa) | Public |
-| GET | `/v1/users/self/mfa` | `client.auth.listMfaMethods` | [Request](API_REFERENCE.md#auth-list-mfa-methods) | [Unwrapped response](API_REFERENCE.md#auth-list-mfa-methods) | Bearer / API key |
-| POST | `/v1/users/self/mfa/totp` | `client.auth.startTotp` | [Request](API_REFERENCE.md#auth-start-totp) | [Unwrapped response](API_REFERENCE.md#auth-start-totp) | Bearer / API key |
-| PUT | `/v1/users/self/mfa/totp/confirm` | `client.auth.confirmTotp` | [Request](API_REFERENCE.md#auth-confirm-totp) | [Unwrapped response](API_REFERENCE.md#auth-confirm-totp) | Bearer / API key |
-| POST | `/v1/users/self/mfa/recovery-codes` | `client.auth.regenerateRecoveryCodes` | [Request](API_REFERENCE.md#auth-regenerate-recovery-codes) | [Unwrapped response](API_REFERENCE.md#auth-regenerate-recovery-codes) | Bearer / API key |
-| DELETE | `/v1/users/self/mfa/{customId}` | `client.auth.deleteMfaMethod` | [Request](API_REFERENCE.md#auth-delete-mfa-method) | [Unwrapped response](API_REFERENCE.md#auth-delete-mfa-method) | Bearer / API key |
 | PUT | `/v1/authentication/request-password-reset` | `client.auth.requestPasswordReset` | [Request](API_REFERENCE.md#auth-request-password-reset) | [Unwrapped response](API_REFERENCE.md#auth-request-password-reset) | Public |
 | PUT | `/v1/authentication/reset-password` | `client.auth.resetPassword` | [Request](API_REFERENCE.md#auth-reset-password) | [Unwrapped response](API_REFERENCE.md#auth-reset-password) | Public |
 | PUT | `/v1/authentication/change-password` | `client.auth.changePassword` | [Request](API_REFERENCE.md#auth-change-password) | [Unwrapped response](API_REFERENCE.md#auth-change-password) | Bearer / API key |
-| POST | `/v1/authentication/social-login` | `client.auth.socialLogin` | [Request](API_REFERENCE.md#auth-social-login) | [Unwrapped response](API_REFERENCE.md#auth-social-login) | Public |
-| POST | `/v1/auth/link-social-login` | `client.auth.linkSocialLogin` | [Request](API_REFERENCE.md#auth-link-social-login) | [Unwrapped response](API_REFERENCE.md#auth-link-social-login) | Bearer / API key |
-| GET | `/v1/users/api-keys` | `client.auth.getApiKey` | [Request](API_REFERENCE.md#auth-get-api-key) | [Unwrapped response](API_REFERENCE.md#auth-get-api-key) | Bearer / API key |
-| POST | `/v1/users/api-keys` | Not exposed; create keys in the dashboard | [Request](API_REFERENCE.md#auth-create-api-key) | [Unwrapped response](API_REFERENCE.md#auth-create-api-key) | Bearer / API key |
-| DELETE | `/v1/users/api-keys` | `client.auth.deleteApiKey` | [Request](API_REFERENCE.md#auth-delete-api-key) | [Unwrapped response](API_REFERENCE.md#auth-delete-api-key) | Bearer / API key |
 
 ### Contracts
 
@@ -236,9 +223,11 @@ it at the host root. The SDK derives that origin from the configured `baseUrl`.
 | POST | `/v1/accounts/{accountId}/webhooks/{historyId}/retry` | `client.webhooks.retryDispatch` | [Request](API_REFERENCE.md#webhooks-retry-dispatch) | [Unwrapped response](API_REFERENCE.md#webhooks-retry-dispatch) | Bearer / API key |
 | DELETE | `/v1/accounts/{accountId}/webhooks/endpoints` | `client.webhooks.deleteEndpointByUrl` | [Request](API_REFERENCE.md#webhooks-delete-endpoint-by-url) | [Unwrapped response](API_REFERENCE.md#webhooks-delete-endpoint-by-url) | Bearer / API key |
 
-## Operation outside the published OpenAPI document
+## Live compatibility routes outside the published OpenAPI document
 
-One SDK method reaches an endpoint the OpenAPI document does not list:
+### Template retrieval
+
+One SDK method reaches a template endpoint the OpenAPI document does not list:
 
 - `client.templates.get(accountId, templateId)` → `GET /v1/accounts/{accountId}/templates/{templateId}`, authenticated with a bearer token or API key.
   It returns the same [`Template`](API_REFERENCE.md#template-response) shape as the list operation plus `default_document_tags` and the full page, field, and role layout.
@@ -249,6 +238,25 @@ repository's integration suite, but because it is absent from the OpenAPI
 document it carries no published compatibility guarantee. Applications that need
 a strictly documented surface can read the same fields from
 [`templates.list`](API_REFERENCE.md#templates-list).
+
+### Authentication compatibility
+
+The live API also serves authentication routes that are absent from the current
+OpenAPI document. The SDK retains the corresponding methods so existing login,
+two-factor and credential-management flows continue to work:
+
+- [`auth.verifyMfa`](API_REFERENCE.md#auth-verify-mfa) and
+  [`auth.socialLogin`](API_REFERENCE.md#auth-social-login) complete public login flows.
+- [`auth.linkSocialLogin`](API_REFERENCE.md#auth-link-social-login) links a provider identity.
+- [`auth.getApiKey`](API_REFERENCE.md#auth-get-api-key) and
+  [`auth.deleteApiKey`](API_REFERENCE.md#auth-delete-api-key) inspect and revoke the current key.
+- [`auth.listMfaMethods`](API_REFERENCE.md#auth-list-mfa-methods),
+  [`auth.startTotp`](API_REFERENCE.md#auth-start-totp),
+  [`auth.confirmTotp`](API_REFERENCE.md#auth-confirm-totp),
+  [`auth.regenerateRecoveryCodes`](API_REFERENCE.md#auth-regenerate-recovery-codes) and
+  [`auth.deleteMfaMethod`](API_REFERENCE.md#auth-delete-mfa-method) manage two-factor authentication.
+
+The SDK does not expose an API-key creation route.
 
 ## Common list parameters
 

@@ -97,6 +97,39 @@ if (args[1] === "view") {
 }
 
 describe("GitHub Release workflow", () => {
+  function runTagVerification(headCommit: string, tagCommit: string) {
+    const cwd = fixture();
+    writeFileSync(join(cwd, "package.json"), JSON.stringify({ version: "2.6.0" }));
+    writeFileSync(join(cwd, "git"), `#!${process.execPath}
+const args = process.argv.slice(2);
+if (args[0] === "show-ref") process.exit(0);
+if (args[0] === "rev-parse") console.log(process.env.HEAD_COMMIT);
+if (args[0] === "rev-list") console.log(process.env.TAG_COMMIT);
+`, { mode: 0o755 });
+    const step = workflow.split("      - name: Verify tag matches package.json version\n")[1]!;
+    const script = step.split("        run: |\n")[1]!
+      .split("\n      - name:")[0]!
+      .split("\n").map((line) => line.slice(10)).join("\n");
+    return spawnSync("bash", ["-e", "-o", "pipefail", "-c", script], {
+      cwd,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${cwd}:${process.env.PATH}`,
+        RELEASE_TAG: "v2.6.0",
+        HEAD_COMMIT: headCommit,
+        TAG_COMMIT: tagCommit,
+      },
+    });
+  }
+
+  it("binds the verified checkout to the selected tag commit", () => {
+    expect(runTagVerification("commit-a", "commit-a").status).toBe(0);
+    const mismatch = runTagVerification("commit-a", "commit-b");
+    expect(mismatch.status).not.toBe(0);
+    expect(mismatch.stdout).toContain("Checked-out commit must match v2.6.0");
+  });
+
   it("creates a draft for an existing tag, uploads the verified package, then publishes with changes", () => {
     const { result, calls } = runRelease("missing");
     expect(result.status, result.stderr).toBe(0);

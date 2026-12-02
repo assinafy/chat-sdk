@@ -254,8 +254,8 @@ export class AssignmentsResource {
    * `GET /documents/{documentId}/assignments/{assignmentId}/whatsapp-notifications`
    * — the WhatsApp messages sent for an assignment, as rendered. Response:
    * `[{ sent_at, header, body, buttons: [{ text }], phone_number, signer_id }]`.
-   * Sandbox/stage simulate delivery and include button URLs with signer access
-   * and verification codes; production strips the URLs. Treat them as credentials.
+   * Some deployments include button URLs with signer access and verification
+   * codes. Treat any returned URLs as credentials.
    */
   whatsappNotifications(documentId: string, assignmentId: string): Promise<WhatsAppNotification[]> {
     return this.http.get<WhatsAppNotification[]>(paths.whatsappNotifications(documentId, assignmentId));

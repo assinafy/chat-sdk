@@ -99,6 +99,16 @@ describe("renderers", () => {
     expect(out).not.toContain("<script>");
   });
 
+  it("maps runtime-invalid heading levels to a fixed tag", () => {
+    const out = renderHtml({
+      type: "card",
+      children: [{ type: "heading", level: '1><b data-marker="x">x</b><h1' as never, content: "safe" }],
+    });
+
+    expect(out).toContain("<h3>safe</h3>");
+    expect(out).not.toContain("data-marker");
+  });
+
   it("neutralizes dangerous URL schemes in html href/src (XSS)", () => {
     const dangerous = Card({
       children: [

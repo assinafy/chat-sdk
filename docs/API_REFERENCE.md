@@ -3,7 +3,7 @@
 This is the reference for the public surface of `@assinafy/chat-sdk`.
 The REST contracts follow the official OpenAPI document at
 [`https://api.assinafy.com.br/v1/docs/openapi.json`](https://api.assinafy.com.br/v1/docs/openapi.json)
-and all 158 published operations are indexed in the
+and all 147 published operations are indexed in the
 [API operation index](./API_COVERAGE.md).
 
 The client exposes the API operations plus pagination helpers, deprecated
@@ -205,6 +205,10 @@ created by `AssinafyClient`.
 
 The documented social-login provider is `google`.
 
+The current OpenAPI document publishes `login` and the three password routes.
+The remaining authentication methods in this table are live compatibility
+routes and are listed separately in the operation index.
+
 When the user has two-factor authentication, `login` resolves to an
 [`MfaChallenge`](#login-response) instead of a session; narrow with
 `"mfa_token" in result` and call `verifyMfa` within five minutes. The MFA
@@ -397,8 +401,8 @@ methods.
 | <a id="signature-current-document"></a>`signature.currentDocument(signerId, accessCode, options?)` | `GET /signers/{signerId}/document` | signer code | optional [`expand: "envelope"`](#signer-branding-and-closed-access) query | [`SigningDocument`](#signer-branding-and-closed-access) |
 | <a id="signature-list-documents"></a>`signature.listDocuments(signerId, accessCode, query?)` | `GET /signers/{signerId}/documents` | signer code | [`ListSignerDocumentsQuery`](#document-list-query) | [`Page<Document>`](#document-response) |
 | <a id="signature-list-documents-as-workspace"></a>`signature.listDocumentsAsWorkspace(signerId, query?)` | `GET /signers/{signerId}/documents` | account (the signer must belong to the workspace) | [`ListSignerDocumentsQuery`](#document-list-query) | [`Page<Document>`](#document-response) |
-| <a id="signature-search-documents"></a>`signature.searchDocuments(signerId, accessCode, search?)` | `GET /signers/{signerId}/documents/search` | signer code | [`search`](#signer-document-search-query) | [`Page<Document>`](#document-response) |
-| <a id="signature-search-documents-as-workspace"></a>`signature.searchDocumentsAsWorkspace(signerId, search?)` | `GET /signers/{signerId}/documents/search` | account (the signer must belong to the workspace) | [`search`](#signer-document-search-query) | [`Page<Document>`](#document-response) |
+| <a id="signature-search-documents"></a>`signature.searchDocuments(signerId, accessCode, query?)` | `GET /signers/{signerId}/documents/search` | signer code | [`SearchSignerDocumentsQuery`](#signer-document-search-query) | [`Page<Document>`](#document-response) |
+| <a id="signature-search-documents-as-workspace"></a>`signature.searchDocumentsAsWorkspace(signerId, query?)` | `GET /signers/{signerId}/documents/search` | account (the signer must belong to the workspace) | [`SearchSignerDocumentsQuery`](#signer-document-search-query) | [`Page<Document>`](#document-response) |
 | <a id="signature-sign"></a>`signature.sign(documentId, assignmentId, accessCode, entries)` | `POST /documents/{documentId}/assignments/{assignmentId}` | signer code | [`SignFieldEntry[]`](#sign-assignment-request) | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
 | <a id="signature-decline"></a>`signature.decline(documentId, assignmentId, accessCode, declineReason)` | `PUT /documents/{documentId}/assignments/{assignmentId}/reject` | signer code | [`{ decline_reason }`](#decline-request) | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
 | <a id="signature-sign-multiple"></a>`signature.signMultiple(accessCode, documentIds)` | `PUT /signers/documents/sign-multiple` | signer code | [`{ document_ids }`](#multiple-document-action-requests) | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
@@ -542,10 +546,8 @@ The SDK encodes these as query parameters. A daily query requires `month` in
     "signature_requests": 32,
     "signature_requests_notification_email": 28,
     "signature_requests_notification_whatsapp": 7,
-    "signature_requests_notification_bypass": 1,
     "signature_requests_verification_email": 24,
     "signature_requests_verification_whatsapp": 3,
-    "signature_requests_verification_bypass": 1,
     "signature_requests_verification_digital_certificate": 4,
     "signature_requests_viewed": 29,
     "signature_requests_completed": 26,
@@ -746,19 +748,6 @@ also discards the recovery codes:
 ```json
 {
   "is_mfa_enabled": false
-}
-```
-
-<a id="auth-create-api-key"></a>
-#### API key creation operation
-
-The published `POST /users/api-keys` operation accepts the request below and
-returns an [`ApiKeyRecord`](#api-key-response). It is not exposed by this SDK;
-create server credentials in the dashboard.
-
-```json
-{
-  "password": "current-account-password"
 }
 ```
 
@@ -2811,11 +2800,14 @@ first, or accept terms separately with `signature.acceptTerms()`.
 
 ```json
 {
-  "search": "contract"
+  "search": "contract",
+  "envelope_id": "envelope_example"
 }
 ```
 
-The SDK encodes it as `search=contract` alongside the signer access code.
+Both fields are optional. For compatibility, a string is accepted as shorthand
+for `{ "search": "..." }`. Signer-authenticated calls encode the same query
+alongside the signer access code.
 
 ### Webhook payloads
 

@@ -105,10 +105,12 @@ export interface DocumentStatsRow {
   documents_uploaded: number;
   documents_sent: number;
   signature_requests: number;
-  signature_requests_notification_bypass: number;
+  /** @deprecated Not in the current published response schema. */
+  signature_requests_notification_bypass?: number;
   signature_requests_notification_email: number;
   signature_requests_notification_whatsapp: number;
-  signature_requests_verification_bypass: number;
+  /** @deprecated Not in the current published response schema. */
+  signature_requests_verification_bypass?: number;
   signature_requests_verification_email: number;
   signature_requests_verification_whatsapp: number;
   signature_requests_verification_digital_certificate: number;
@@ -226,7 +228,7 @@ export interface LinkSocialLoginInput {
   token: string;
 }
 
-/** API key payload returned by create/get API-key endpoints. */
+/** API key payload returned when inspecting the current key. */
 export interface ApiKeyRecord {
   api_key: string | null;
 }
@@ -648,6 +650,9 @@ export interface SearchDocumentsQuery {
   page?: number;
   perPage?: number;
 }
+
+/** Query accepted by signer document search. */
+export type SearchSignerDocumentsQuery = Pick<SearchDocumentsQuery, "envelope_id" | "search">;
 
 /** Document rename request. */
 export interface RenameDocumentInput {

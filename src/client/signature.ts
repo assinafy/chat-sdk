@@ -24,6 +24,7 @@ import type {
   IdentityVerificationSession,
   ListSignerDocumentsQuery,
   Page,
+  SearchSignerDocumentsQuery,
   SignFieldEntry,
   SignerSelf,
   StartIdentityVerificationInput,
@@ -255,12 +256,17 @@ export class SignatureResource {
 
   /**
    * `GET /signers/{signerId}/documents/search` as the signer — lightweight
-   * search over the signer's documents. Query: `search`. Returns compact
+   * search over the signer's documents. Query: `search`, `envelope_id`.
+   * A string remains accepted as shorthand for `{ search }`. Returns compact
    * {@link Document} objects.
    */
-  async searchDocuments(signerId: string, accessCode: string, search?: string): Promise<Page<Document>> {
+  async searchDocuments(
+    signerId: string,
+    accessCode: string,
+    query: string | SearchSignerDocumentsQuery = {},
+  ): Promise<Page<Document>> {
     return this.signer.getPage<Document>(
-      withAccessCode(paths.signerDocumentsSearch(signerId), accessCode, { search }),
+      withAccessCode(paths.signerDocumentsSearch(signerId), accessCode, searchDocumentsQuery(query)),
     );
   }
 
@@ -269,8 +275,13 @@ export class SignatureResource {
    * credentials instead of an access code. Same query and response as
    * {@link searchDocuments}.
    */
-  async searchDocumentsAsWorkspace(signerId: string, search?: string): Promise<Page<Document>> {
-    return this.http.getPage<Document>(withQuery(paths.signerDocumentsSearch(signerId), { search }));
+  async searchDocumentsAsWorkspace(
+    signerId: string,
+    query: string | SearchSignerDocumentsQuery = {},
+  ): Promise<Page<Document>> {
+    return this.http.getPage<Document>(
+      withQuery(paths.signerDocumentsSearch(signerId), searchDocumentsQuery(query)),
+    );
   }
 
   /**
@@ -344,4 +355,9 @@ export class SignatureResource {
 /** Query members the signer-document list operation declares. */
 function signerDocumentsQuery(query: ListSignerDocumentsQuery): Record<string, unknown> {
   return { search: query.search, sort: query.sort, envelope_id: query.envelope_id, ...pageQuery(query.page, query.perPage) };
+}
+
+/** Preserve the string shorthand while sending only declared fields. */
+function searchDocumentsQuery(query: string | SearchSignerDocumentsQuery): Record<string, unknown> {
+  return typeof query === "string" ? { search: query } : { search: query.search, envelope_id: query.envelope_id };
 }

@@ -112,6 +112,27 @@ describe("HttpClient", () => {
     });
   });
 
+  it("bounds malformed pagination metadata", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      mkResponse(
+        { status: 200, message: "", data: [] },
+        {
+          headers: {
+            "x-pagination-current-page": "invalid",
+            "x-pagination-page-count": "invalid",
+            "x-pagination-per-page": "-1",
+            "x-pagination-total-count": "Infinity",
+          },
+        },
+      ),
+    );
+    const http = new HttpClient({ baseUrl: "https://api", auth: { kind: "none" }, fetch: fetchImpl });
+
+    await expect(http.getPage("/things")).resolves.toMatchObject({
+      pagination: { currentPage: 1, pageCount: 1, perPage: 0, totalCount: 0 },
+    });
+  });
+
   it("retries 503 then succeeds", async () => {
     let calls = 0;
     const fetchImpl = vi.fn().mockImplementation(async () => {

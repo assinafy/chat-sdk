@@ -989,7 +989,7 @@ describe("AssinafyClient resource paths", () => {
 
     await client.signature.self("the-code");
     await client.signature.listDocumentsAsWorkspace("signer 1", { search: "nda", status: "certificated" });
-    await client.signature.searchDocumentsAsWorkspace("signer 1", "nda");
+    await client.signature.searchDocumentsAsWorkspace("signer 1", { search: "nda", envelope_id: "env 1" });
 
     const signerHeaders = new Headers(requests[0]!.init.headers);
     expect(signerHeaders.has("x-api-key")).toBe(false);
@@ -1002,6 +1002,8 @@ describe("AssinafyClient resource paths", () => {
     expect(new URL(requests[1]!.url).pathname).toBe("/v1/signers/signer%201/documents");
     expect([...new URL(requests[1]!.url).searchParams.keys()]).toEqual(["search"]);
     expect(new URL(requests[2]!.url).pathname).toBe("/v1/signers/signer%201/documents/search");
+    expect(new URL(requests[2]!.url).searchParams.get("search")).toBe("nda");
+    expect(new URL(requests[2]!.url).searchParams.get("envelope_id")).toBe("env 1");
 
     const png = new Uint8Array([1]);
     const blankCodeCalls: Array<(code: string) => Promise<unknown>> = [
@@ -1055,10 +1057,8 @@ describe("AssinafyClient resource paths", () => {
       documents_uploaded: 1,
       documents_sent: 1,
       signature_requests: 1,
-      signature_requests_notification_bypass: 0,
       signature_requests_notification_email: 1,
       signature_requests_notification_whatsapp: 0,
-      signature_requests_verification_bypass: 0,
       signature_requests_verification_email: 1,
       signature_requests_verification_whatsapp: 0,
       signature_requests_verification_digital_certificate: 0,
@@ -1165,13 +1165,14 @@ describe("AssinafyClient resource paths", () => {
   it("searches signer documents with the access code in the query", async () => {
     const { client, requests } = makeClient([[], {}]);
 
-    await client.signature.searchDocuments("signer 1", "code", "contract");
+    await client.signature.searchDocuments("signer 1", "code", { search: "contract", envelope_id: "env 1" });
     await client.signature.downloadDocument("signer 1", "doc 1", "original");
 
     expect(requests[0]!.method).toBe("GET");
     expect(new URL(requests[0]!.url).pathname).toBe("/v1/signers/signer%201/documents/search");
     expect(new URL(requests[0]!.url).searchParams.get("signer-access-code")).toBe("code");
     expect(new URL(requests[0]!.url).searchParams.get("search")).toBe("contract");
+    expect(new URL(requests[0]!.url).searchParams.get("envelope_id")).toBe("env 1");
     expect(new URL(requests[1]!.url).searchParams.has("signer-access-code")).toBe(false);
   });
 

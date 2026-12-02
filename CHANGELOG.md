@@ -5,6 +5,35 @@ All notable changes to `@assinafy/chat-sdk` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.10.0] - 2026-12-02
+
+### Added
+
+- Signer document search accepts `envelope_id` together with `search`; the
+  existing string search argument remains supported.
+
+### Changed
+
+- The API operation index covers the 147 operations in the published contract,
+  while live authentication compatibility methods remain available.
+- Document statistics use the published notification and verification counters;
+  legacy bypass counter properties are optional and deprecated.
+- Development tooling pins `minimatch` 11.0.10.
+
+### Removed
+
+- API-key creation request documentation. The SDK exposes key inspection and
+  revocation only.
+
+### Fixed
+
+- Malformed pagination headers resolve to bounded metadata, keeping document
+  and signer iterators finite.
+- HTML cards map heading levels to fixed tag names at runtime.
+- Manual releases require the checked-out commit to match the selected tag.
+- Webhook endpoint tools remove signing secrets from list and detail results as
+  well as create and update results.
+
 ## [2.9.1] - 2026-12-01
 
 ### Fixed

@@ -3,7 +3,7 @@
  *
  * Most apps will use a long-lived API key minted in the Assinafy dashboard
  * and pass it via `X-Api-Key`. These endpoints exist for full-stack apps
- * that need to manage user sessions or mint keys programmatically.
+ * that need to manage user sessions or inspect and revoke the current key.
  *
  * @see https://api.assinafy.com.br/v1/docs
  */

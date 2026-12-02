@@ -711,7 +711,7 @@ export function createChatTools(
         required: accountIdRequired ? ["accountId"] : [],
       },
       execute: async (args: { accountId?: string }) =>
-        client.webhooks.listEndpoints(accountIdOrDefault(args.accountId)),
+        (await client.webhooks.listEndpoints(accountIdOrDefault(args.accountId))).map(webhookEndpointResult),
     }),
 
     schemaTool({
@@ -719,7 +719,7 @@ export function createChatTools(
       description: "Get one webhook endpoint.",
       schema: entityIdSchema("endpointId"),
       execute: async (args: { accountId?: string; endpointId: string }) =>
-        client.webhooks.getEndpoint(accountIdOrDefault(args.accountId), args.endpointId),
+        webhookEndpointResult(await client.webhooks.getEndpoint(accountIdOrDefault(args.accountId), args.endpointId)),
     }),
 
     schemaTool({

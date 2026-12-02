@@ -337,10 +337,14 @@ describe("createChatTools", () => {
       updated_at: "2026-10-28T12:00:00Z",
     };
     const endpoint = { ...expected, secret: "whsec_example" };
+    vi.mocked(client.webhooks.listEndpoints).mockResolvedValue([endpoint]);
+    vi.mocked(client.webhooks.getEndpoint).mockResolvedValue(endpoint);
     vi.mocked(client.webhooks.createEndpoint).mockResolvedValue(endpoint);
     vi.mocked(client.webhooks.updateEndpoint).mockResolvedValue(endpoint);
     const tools = createChatTools(client);
 
+    await expect(runTool(tools, "list_webhook_endpoints", {})).resolves.toEqual([expected]);
+    await expect(runTool(tools, "get_webhook_endpoint", { endpointId: "ep1" })).resolves.toEqual(expected);
     await expect(runTool(tools, "create_webhook_endpoint", {
       url: "https://example.test/webhook",
       email: "ops@example.test",
