@@ -1,6 +1,6 @@
 # Assinafy v1 API operation index
 
-This index lists the 147 published Assinafy v1 operations, their SDK methods, request and
+This index lists the 148 published Assinafy v1 operations, their SDK methods, request and
 response documentation, and authentication mode. Paths include the `/v1`
 prefix; SDK resource methods use a `baseUrl` that already contains it.
 
@@ -34,12 +34,12 @@ Authentication labels:
 | Fields | 8 |
 | OAuth | 4 |
 | Signers | 5 |
-| Signing | 24 |
+| Signing | 25 |
 | Tags | 4 |
 | Templates | 1 |
 | Users | 6 |
 | Webhooks | 15 |
-| **Total** | **147** |
+| **Total** | **148** |
 
 ## Operations
 
@@ -172,6 +172,7 @@ it at the host root. The SDK derives that origin from the configured `baseUrl`.
 | POST | `/v1/verify` | `client.signature.verify` | [Request](API_REFERENCE.md#signature-verify) | [Unwrapped response](API_REFERENCE.md#signature-verify) | Signer access code |
 | PUT | `/v1/documents/{documentId}/signers/confirm-data` | `client.signers.confirmDataForDocument` | [Request](API_REFERENCE.md#signers-confirm-data-for-document) | [Unwrapped response](API_REFERENCE.md#signers-confirm-data-for-document) | Signer access code |
 | PUT | `/v1/signers/accept-terms` | `client.signature.acceptTerms` | [Request](API_REFERENCE.md#signature-accept-terms) | [Unwrapped response](API_REFERENCE.md#signature-accept-terms) | Signer access code |
+| PUT | `/v1/signers/stop-reminders` | `client.signature.stopReminders` | [Request](API_REFERENCE.md#signature-stop-reminders) | [Unwrapped response](API_REFERENCE.md#signature-stop-reminders) | Signer access code |
 | POST | `/v1/signature` | `client.signature.upload` | [Request](API_REFERENCE.md#signature-upload) | [Unwrapped response](API_REFERENCE.md#signature-upload) | Signer access code |
 | GET | `/v1/signature/{signatureType}` | `client.signature.download` | [Request](API_REFERENCE.md#signature-download) | [Raw response](API_REFERENCE.md#signature-download) | Signer access code |
 | GET | `/v1/signers/{signerId}/documents` | `client.signature.listDocuments` (signer code), `client.signature.listDocumentsAsWorkspace` (workspace) | [Request](API_REFERENCE.md#signature-list-documents) | [Unwrapped response](API_REFERENCE.md#signature-list-documents) | Signer access code, or Bearer / API key |
@@ -261,7 +262,7 @@ The SDK does not expose an API-key creation route.
 ## Common list parameters
 
 The document's introduction states that list endpoints accept `search`, `page`,
-`per-page` (max 100) and `sort`, and report `X-Pagination-*` headers. Where a
+`per-page` (max 50) and `sort`, and report `X-Pagination-*` headers. Where a
 list operation does not repeat those parameters itself, the SDK still forwards
 them from that common contract, and only when the caller supplies them:
 

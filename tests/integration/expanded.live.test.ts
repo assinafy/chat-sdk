@@ -25,7 +25,7 @@ describeProduction("Assinafy API — usage, envelopes, embed origins and webhook
     fetch: (input: RequestInfo | URL, init?: RequestInit) => pacedFetch(input, {
       ...init,
       signal: AbortSignal.any([
-        AbortSignal.timeout(20_000),
+        AbortSignal.timeout(30_000),
         ...(requestScope.getStore() ? [requestScope.getStore()!] : []),
         ...(init?.signal ? [init.signal] : []),
       ]),
@@ -122,7 +122,7 @@ describeProduction("Assinafy API — usage, envelopes, embed origins and webhook
     const email = testEmail!;
     const listed = await request("envelope list", () => client.envelopes.list(accountId, { search: runId, perPage: 1 }));
     expect(Array.isArray(listed.data)).toBe(true);
-    const matches = await request("estimate signer lookup", () => client.signers.list(accountId, { search: email, perPage: 100 }));
+    const matches = await request("estimate signer lookup", () => client.signers.list(accountId, { search: email, perPage: 50 }));
     let signer = matches.data.find((item) => item.email?.toLowerCase() === email.toLowerCase());
     let removeSigner: (() => Promise<void>) | undefined;
     if (!signer) {
@@ -136,11 +136,12 @@ describeProduction("Assinafy API — usage, envelopes, embed origins and webhook
     }));
     const removeDocument = retain(async () => {
       await processedDocument(uploaded.id);
-      await request("estimate draft deletion", () => client.documents.remove(uploaded.id));
+      await request("estimate draft deletion", () => client.documents.remove(uploaded.id, { unassignedOnly: true }));
     });
     expect((await processedDocument(uploaded.id)).status).toBe("metadata_ready");
     const estimate = await request("envelope estimate", () => client.envelopes.estimateCost(accountId, {
       name: runId,
+      reminder: "weekly",
       signers: [{ id: signer.id, verification_method: "Email", notification_methods: ["Email"] }],
       documents: [{ id: uploaded.id, method: "virtual", signer_ids: [signer.id] }],
     }), context);

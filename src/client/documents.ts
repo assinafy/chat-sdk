@@ -157,9 +157,15 @@ export class DocumentsResource {
     return this.http.patch<Document>(paths.item(documentId), { name } satisfies RenameDocumentInput);
   }
 
-  /** `DELETE /documents/{documentId}` — only when its current status is `deletable`. */
-  async remove(documentId: string): Promise<void> {
-    await this.http.delete<unknown>(paths.item(documentId));
+  /**
+   * `DELETE /documents/{documentId}` — delete the document. By default an
+   * assigned document is cancelled first; use `unassignedOnly` to refuse that
+   * side effect with `409 DocumentAssigned`.
+   */
+  async remove(documentId: string, options: { unassignedOnly?: boolean } = {}): Promise<void> {
+    await this.http.delete<unknown>(withQuery(paths.item(documentId), {
+      unassigned_only: options.unassignedOnly,
+    }));
   }
 
   /** `PUT /documents/{documentId}/cancel` — cancel an open document and return its final state. */

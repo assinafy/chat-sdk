@@ -233,8 +233,8 @@ describe("AssinafyClient resource paths", () => {
     ]);
   });
 
-  it("expands assignment signerIds/signer_ids into the documented `signers` array", async () => {
-    const { client, requests } = makeClient([{}, {}, {}, {}, {}, {}]);
+  it("normalizes assignment aliases into the published request shape", async () => {
+    const { client, requests } = makeClient([{}, {}, {}, {}, {}, {}, {}]);
 
     // Both convenience aliases must expand to `signers: [{ id }]` (the only shape
     // the API honors) and merge with any explicit `signers`.
@@ -260,6 +260,13 @@ describe("AssinafyClient resource paths", () => {
       signer_ids: ["s2", "s3"],
       signerIds: ["s1", "s2", "s1"],
     });
+    await client.assignments.create("doc 1", {
+      method: "virtual",
+      signers: [{ id: "s1" }],
+      copy_receiver_ids: ["copy-canonical"],
+      copy_receivers: ["copy-legacy"],
+      reminder: "weekly",
+    });
 
     expect(requests[0]!.body).toEqual({ method: "virtual", signers: [{ id: "s1" }] });
     expect(requests[1]!.body).toEqual({ method: "virtual", signers: [{ id: "s2" }, { id: "s3" }] });
@@ -281,6 +288,12 @@ describe("AssinafyClient resource paths", () => {
     expect(requests[5]!.body).toEqual({
       method: "virtual",
       signers: [{ id: "s2" }, { id: "s3" }, { id: "s1" }],
+    });
+    expect(requests[6]!.body).toEqual({
+      method: "virtual",
+      copy_receiver_ids: ["copy-canonical"],
+      reminder: "weekly",
+      signers: [{ id: "s1" }],
     });
   });
 
@@ -764,7 +777,7 @@ describe("AssinafyClient resource paths", () => {
     const { client, requests } = makeClient();
 
     await expect(client.signers.list("acct", { page: 0 })).rejects.toThrow("positive integer");
-    await expect(client.documents.list("acct", { perPage: 101 })).rejects.toThrow("between 1 and 100");
+    await expect(client.documents.list("acct", { perPage: 51 })).rejects.toThrow("between 1 and 50");
     await expect(client.documents.search("acct", { page: 0 })).rejects.toThrow("positive integer");
     await expect(client.assignments.list({ page: 0 })).rejects.toThrow("positive integer");
     await expect(client.tags.list("acct", { page: 0 })).rejects.toThrow("positive integer");
@@ -922,22 +935,29 @@ describe("AssinafyClient resource paths", () => {
     });
   });
 
-  it("puts the signer-access-code in the QUERY for acceptTerms and verify (not the body)", async () => {
-    const { client, requests } = makeClient([{}, {}]);
+  it("puts signer credentials in the query for reminder, terms, and verification operations", async () => {
+    const { client, requests } = makeClient([{}, {}, {}]);
 
+    await client.signature.stopReminders("the-code");
     await client.signature.acceptTerms("the-code");
     await client.signature.verify("the-code", "123456");
 
     expect(requests[0]!.method).toBe("PUT");
-    expect(new URL(requests[0]!.url).pathname).toBe("/v1/signers/accept-terms");
+    expect(new URL(requests[0]!.url).pathname).toBe("/v1/signers/stop-reminders");
     expect(new URL(requests[0]!.url).searchParams.get("signer-access-code")).toBe("the-code");
     expect(requests[0]!.body).toBeUndefined();
+    expect(new Headers(requests[0]!.init.headers).has("x-api-key")).toBe(false);
 
-    expect(requests[1]!.method).toBe("POST");
-    expect(new URL(requests[1]!.url).pathname).toBe("/v1/verify");
+    expect(requests[1]!.method).toBe("PUT");
+    expect(new URL(requests[1]!.url).pathname).toBe("/v1/signers/accept-terms");
     expect(new URL(requests[1]!.url).searchParams.get("signer-access-code")).toBe("the-code");
+    expect(requests[1]!.body).toBeUndefined();
+
+    expect(requests[2]!.method).toBe("POST");
+    expect(new URL(requests[2]!.url).pathname).toBe("/v1/verify");
+    expect(new URL(requests[2]!.url).searchParams.get("signer-access-code")).toBe("the-code");
     // The body carries ONLY the verification code — not the access code.
-    expect(requests[1]!.body).toEqual({ "verification-code": "123456" });
+    expect(requests[2]!.body).toEqual({ "verification-code": "123456" });
   });
 
   it("sends the published send-token body and maps the legacy email form", async () => {
@@ -1010,6 +1030,7 @@ describe("AssinafyClient resource paths", () => {
       (code) => client.signature.self(code),
       (code) => client.signature.getIdentityVerification(code),
       (code) => client.signature.startIdentityVerification(code, { consent: true }),
+      (code) => client.signature.stopReminders(code),
       (code) => client.signature.acceptTerms(code),
       (code) => client.signature.verify(code, "123456"),
       (code) => client.signature.upload(code, png),
@@ -1224,7 +1245,7 @@ describe("AssinafyClient resource paths", () => {
     await client.documents.sendPublicToken("doc 1", { channel: "email", recipient: "signer@example.com" });
     await client.documents.statuses();
     await client.documents.cancel("doc 1");
-    await client.documents.remove("doc 1");
+    await client.documents.remove("doc 1", { unassignedOnly: true });
 
     expect(requests.map((request) => `${request.method} ${new URL(request.url).pathname}`)).toEqual([
       "POST /v1/accounts/acct/documents",
@@ -1245,6 +1266,7 @@ describe("AssinafyClient resource paths", () => {
     // The upload operation takes a single `file` part; the deprecated tags are not sent.
     expect([...form.keys()]).toEqual(["file"]);
     expect(new URL(requests[5]!.url).searchParams.get("sort")).toBe("-created_at");
+    expect(new URL(requests[11]!.url).searchParams.get("unassigned_only")).toBe("true");
     expect(requests[10]!.body).toBeUndefined();
   });
 

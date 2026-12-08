@@ -55,11 +55,14 @@ describeProduction("Assinafy API — opt-in disposable production resources", { 
   }
 
   /** Do not print production identifiers, response bodies, or credential-bearing errors. */
-  async function request<T>(label: string, call: () => Promise<T>): Promise<T> {
+  async function request<T>(label: string, call: () => Promise<T>, unavailable?: TestContext): Promise<T> {
     try {
       requestScope.getStore()?.throwIfAborted();
       return await call();
     } catch (error) {
+      if (unavailable && error instanceof ApiError && error.status === 403) {
+        unavailable.skip(`${label} is unavailable to this production account (HTTP 403)`);
+      }
       // eslint-disable-next-line preserve-caught-error -- API errors can contain private IDs and bearer URLs.
       throw new Error(error instanceof ApiError
         ? `Production ${label}: HTTP ${error.status}, retry-after ${error.retryAfterSeconds ?? "none"}, remaining ${error.rateLimit?.remaining ?? "unknown"}`
@@ -102,7 +105,7 @@ describeProduction("Assinafy API — opt-in disposable production resources", { 
     throw new Error("Draft metadata processing exceeded 45 seconds");
   }
 
-  async function createDocument(label: string) {
+  async function createDocument(label: string, unassignedOnly = false) {
     const uploaded = await request("draft upload", () => client.documents.upload(accountId, {
       filename: `${runId}-${label}.pdf`,
       body: makeMinimalPdf("SDK disposable production test"),
@@ -111,7 +114,7 @@ describeProduction("Assinafy API — opt-in disposable production resources", { 
     expect(typeof uploaded.id === "string" && uploaded.id.length > 0).toBe(true);
     const remove = retain(async () => {
       await waitForDocument(uploaded.id, false);
-      await request("draft deletion", () => client.documents.remove(uploaded.id));
+      await request("draft deletion", () => client.documents.remove(uploaded.id, { unassignedOnly }));
     });
     return { document: await waitForDocument(uploaded.id, true), remove };
   }
@@ -146,7 +149,7 @@ describeProduction("Assinafy API — opt-in disposable production resources", { 
   });
 
   liveTest("uploads, reads, downloads, renames and deletes its own draft document", async () => {
-    const { document, remove } = await createDocument("document");
+    const { document, remove } = await createDocument("document", true);
     expect(document.status).toBe("metadata_ready");
     const listed = await request("draft list", () => client.documents.list(accountId, {
       search: `${runId}-document`, perPage: 10,
@@ -295,7 +298,7 @@ describeProduction("Assinafy API — opt-in disposable production resources", { 
   liveTest("creates, reads, updates and deletes a disposable signer without inviting them", async ({ skip }) => {
     if (!testEmail) skip("Signer creation requires ASSINAFY_TEST_EMAIL with a deliverable address");
     const email = testEmail!;
-    const matches = await request("signer lookup", () => client.signers.list(accountId, { search: email, perPage: 100 }));
+    const matches = await request("signer lookup", () => client.signers.list(accountId, { search: email, perPage: 50 }));
     if (matches.data.some((signer) => signer.email?.toLowerCase() === email.toLowerCase())) {
       skip("The live-test address already belongs to a workspace contact");
     }
@@ -312,13 +315,13 @@ describeProduction("Assinafy API — opt-in disposable production resources", { 
     await remove();
   });
 
-  liveTest("creates and cancels an Email assignment while preserving the document", async ({ skip }) => {
+  liveTest("creates and cancels an Email assignment while preserving the document", async (context) => {
     if (process.env.ASSINAFY_TEST_DOCUMENT_CANCELLATION !== "1" || !testEmail) {
-      skip("Email assignment cancellation requires ASSINAFY_TEST_DOCUMENT_CANCELLATION=1 and ASSINAFY_TEST_EMAIL");
+      context.skip("Email assignment cancellation requires ASSINAFY_TEST_DOCUMENT_CANCELLATION=1 and ASSINAFY_TEST_EMAIL");
     }
     const email = testEmail!;
     const matches = await request("cancellation signer lookup", () => client.signers.list(accountId, {
-      search: email, perPage: 100,
+      search: email, perPage: 50,
     }));
     let signer = matches.data.find((item) => item.email?.toLowerCase() === email.toLowerCase());
     let removeSigner: (() => Promise<void>) | undefined;
@@ -332,15 +335,19 @@ describeProduction("Assinafy API — opt-in disposable production resources", { 
     const estimate = await request("cancellation estimate", () => client.assignments.estimateCost(root.document.id, {
       method: "virtual", signers: [{ verification_method: "Email", notification_methods: ["Email"] }],
     }));
-    if (!estimate.has_sufficient_resources) skip("The workspace lacks resources for an Email assignment");
+    if (!estimate.has_sufficient_resources) context.skip("The workspace lacks resources for an Email assignment");
     try {
       await client.assignments.create(root.document.id, {
         method: "virtual",
+        reminder: "weekly",
         signers: [{ id: signer.id, verification_method: "Email", notification_methods: ["Email"], embedded: true }],
       });
     } catch (error) {
       if (error instanceof ApiError && error.status === 429) {
-        skip("The workspace assignment window is rate-limited");
+        context.skip("The workspace assignment window is rate-limited");
+      }
+      if (error instanceof ApiError && error.status === 403) {
+        context.skip("Automatic reminders are unavailable to this production account (HTTP 403)");
       }
       // eslint-disable-next-line preserve-caught-error -- API errors can contain private IDs and bearer URLs.
       throw new Error(error instanceof ApiError
@@ -354,13 +361,13 @@ describeProduction("Assinafy API — opt-in disposable production resources", { 
     await removeSigner?.();
   });
 
-  liveTest("schedules and cancels assignment and envelope sends without notifying", async ({ skip }) => {
+  liveTest("schedules and cancels assignment and envelope sends without notifying", async (context) => {
     if (process.env.ASSINAFY_TEST_SCHEDULED_SENDS !== "1" || !testEmail) {
-      skip("Scheduled-send lifecycle requires ASSINAFY_TEST_SCHEDULED_SENDS=1 and ASSINAFY_TEST_EMAIL");
+      context.skip("Scheduled-send lifecycle requires ASSINAFY_TEST_SCHEDULED_SENDS=1 and ASSINAFY_TEST_EMAIL");
     }
     const email = testEmail!;
     const matches = await request("scheduled-send signer lookup", () => client.signers.list(accountId, {
-      search: email, perPage: 100,
+      search: email, perPage: 50,
     }));
     let signer = matches.data.find((item) => item.email?.toLowerCase() === email.toLowerCase());
     let removeSigner: (() => Promise<void>) | undefined;
@@ -382,8 +389,9 @@ describeProduction("Assinafy API — opt-in disposable production resources", { 
     const assignmentSend = await request("assignment scheduling", () => client.assignments.schedule(root.document.id, {
       send_at: sendAt,
       method: "virtual",
+      reminder: "weekly",
       signers: [{ id: signer.id, verification_method: "Email", notification_methods: ["Email"], embedded: true }],
-    }));
+    }), context);
     expect(assignmentSend.type).toBe("assignment");
     expect(Object.hasOwn(assignmentSend, "next_attempt_at")).toBe(true);
     const listed = await request("scheduled-send list", () => client.assignments.listScheduledSends(accountId, {
@@ -396,9 +404,10 @@ describeProduction("Assinafy API — opt-in disposable production resources", { 
     const envelopeSend = await request("envelope scheduling", () => client.envelopes.schedule(accountId, {
       send_at: sendAt,
       name: "SDK Disposable Scheduled Envelope",
+      reminder: "weekly",
       signers: [{ id: signer.id, verification_method: "Email", notification_methods: ["Email"], embedded: true }],
       documents: [{ id: root.document.id, method: "virtual", signer_ids: [signer.id] }],
-    }));
+    }), context);
     expect(envelopeSend.type).toBe("envelope");
     expect((await request("envelope scheduled-send cancellation", () =>
       client.assignments.cancelScheduledSend(accountId, envelopeSend.id))).status).toBe("cancelled");

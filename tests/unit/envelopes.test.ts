@@ -18,7 +18,7 @@ function setup(data: unknown = [], status = 200) {
 }
 
 const input: CreateEnvelopeInput = {
-  name: "Service contract", message: null, max_total_credits: 0,
+  name: "Service contract", message: null, max_total_credits: 0, reminder: "weekly",
   signers: [{ id: "signer", verification_method: "Email", notification_methods: ["Email"], embedded: false }],
   documents: [{ id: "doc", method: "virtual", signer_ids: ["signer"], expires_at: null, copy_receiver_ids: [] }],
 };
@@ -35,7 +35,7 @@ describe("EnvelopesResource", () => {
     expect(String(fetch.mock.calls[1]![0])).toBe("https://example.test/v1/accounts/account%2Fa/envelopes/envelope%2Fb/activities?sort=id&page=2&per-page=10");
     expect(new Headers(fetch.mock.calls[0]![1]?.headers).get("X-Api-Key")).toBe("test-key");
     await expect(resource.list("account", { page: 0 })).rejects.toBeInstanceOf(ConfigurationError);
-    await expect(resource.activities("account", "envelope", { perPage: 101 })).rejects.toBeInstanceOf(ConfigurationError);
+    await expect(resource.activities("account", "envelope", { perPage: 51 })).rejects.toBeInstanceOf(ConfigurationError);
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 

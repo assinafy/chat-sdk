@@ -7,7 +7,7 @@
 [![npm version](https://img.shields.io/npm/v/@assinafy/chat-sdk.svg)](https://www.npmjs.com/package/@assinafy/chat-sdk)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-SDK TypeScript manual e sem dependências de runtime para as 147 operações publicadas da API Assinafy v1, OAuth 2.1, fluxos de assinatura, chat, cards e ferramentas de LLM.
+SDK TypeScript manual e sem dependências de runtime para as 148 operações publicadas da API Assinafy v1, OAuth 2.1, fluxos de assinatura, chat, cards e ferramentas de LLM.
 
 - [Referência completa: métodos e payloads](docs/API_REFERENCE.md)
 - [Mapa das operações](docs/API_COVERAGE.md)
@@ -55,9 +55,10 @@ const pdf = await client.documents.download(documentId, "certificated");
 6. Acompanhe por webhook ou polling limitado.
 7. Baixe `certificated`, `certificate-page`, `pades` ou `bundle` quando concluir.
 
-Enquanto estiver `pending_signature` ou `pending_identity_review`,
-`documents.cancel(documentId)` cancela e preserva o documento; `remove` também o
-exclui quando o status permitir.
+`documents.cancel(documentId)` cancela e preserva o documento. `remove` pode
+cancelar e excluir um documento atribuído; use
+`remove(documentId, { unassignedOnly: true })` para excluir somente quando não
+houver assignment.
 
 ```ts
 const signer = await client.signers.create(accountId, {
@@ -78,6 +79,9 @@ const assignment = await client.assignments.create(document.id, {
   signers: [{ id: signer.id, verification_method: "Email", notification_methods: ["Email"] }],
 });
 ```
+
+Quando o plano permitir, lembretes automáticos aceitam `daily` ou `weekly` em assignments e envelopes.
+O signatário pode interrompê-los com `signature.stopReminders(accessCode)`.
 
 | Verificação | Notificação | Requisitos principais |
 | --- | --- | --- |

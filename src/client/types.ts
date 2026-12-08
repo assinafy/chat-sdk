@@ -923,7 +923,7 @@ export type ScheduleAssignmentInput = Omit<CreateAssignmentOptions, "expires_at"
 /** Per-signer assignment configuration. */
 export interface AssignmentSignerInput {
   id: string;
-  /** Staging: capacity shown in the signing record. */
+  /** Capacity shown in the signing record. */
   sign_as?: SignerCapacity | null;
   /** Use a short-lived iframe session; requires Email or WhatsApp verification. */
   embedded?: boolean;
@@ -952,8 +952,15 @@ interface CreateAssignmentOptions {
   /** @deprecated Use `expires_at`; normalized before sending. */
   expiration?: string;
   expires_at?: string;
+  copy_receiver_ids?: string[];
+  /** @deprecated Use `copy_receiver_ids`; normalized before sending. */
   copy_receivers?: string[];
+  /** Automatic email reminders; null or omission disables them. */
+  reminder?: AutomaticReminder | null;
 }
+
+/** Automatic reminder cadence accepted when creating or scheduling signing requests. */
+export type AutomaticReminder = "daily" | "weekly";
 
 type AssignmentSignerSource =
   (
@@ -991,7 +998,7 @@ export type CreateAssignmentInput = CreateAssignmentOptions &
 
 /** Per-signer input accepted by assignment cost estimation (no signer ID needed). */
 export interface EstimateAssignmentSignerInput {
-  /** Staging: validated with the assignment request. */
+  /** Capacity validated with the assignment request. */
   sign_as?: SignerCapacity | null;
   /** @deprecated Signer ids do not affect cost and are not sent. */
   id?: string;
@@ -1158,6 +1165,7 @@ export type WebhookEventType =
   | "document_contract_expired"
   | "document_contract_renewed"
   | "document_contract_terminated"
+  | "signature_reminder_sent"
   | (string & {});
 
 /** `POST /accounts/{accountId}/webhooks/endpoints` request. */

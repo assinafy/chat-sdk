@@ -5,6 +5,29 @@ All notable changes to `@assinafy/chat-sdk` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.11.0] - 2026-12-08
+
+### Added
+
+- Automatic `daily` and `weekly` reminders for assignment and envelope
+  creation and scheduling, with signer-controlled stopping through
+  `signature.stopReminders`.
+- Conditional document deletion through `unassignedOnly`, including protective
+  deletion by the AI document tool.
+- The `signature_reminder_sent` webhook event type.
+
+### Changed
+
+- Assignment copy receivers use `copy_receiver_ids`; `copy_receivers` is a
+  deprecated SDK input alias.
+- Shared pagination accepts up to 50 records per page.
+- Digital-certificate pricing examples use 0.45 credits per signer.
+- The operation index covers all 148 published operations.
+- TypeScript configuration reports deprecation diagnostics without suppression.
+- TypeScript ESLint tooling uses 8.75.0.
+- Development and CI use Node.js 24.23.0 and 26.14.0 LTS.
+- GitHub workflows use `actions/setup-node` 7.2.0 pinned to its release commit.
+
 ## [2.10.0] - 2026-12-02
 
 ### Added

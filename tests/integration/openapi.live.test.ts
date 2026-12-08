@@ -44,7 +44,7 @@ describe("Assinafy production OpenAPI contract", () => {
     const documented = [...coverage.matchAll(/^\| (GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) \| `([^`]+)` \|/gm)]
       .map((match) => `${match[1]} ${match[2]}`);
 
-    expect(published).toHaveLength(147);
+    expect(published).toHaveLength(148);
     expect(new Set(documented).size).toBe(documented.length);
     expect(documented.sort()).toEqual(published.sort());
 
@@ -134,6 +134,7 @@ describe("Assinafy production webhook-endpoint and two-factor routes", () => {
     ["webhooks.deleteEndpointByUrl", () => client.webhooks.deleteEndpointByUrl("contractprobe", "https://example.test/missing")],
     ["signature.getIdentityVerification", () => client.signature.getIdentityVerification("contractprobe")],
     ["signature.startIdentityVerification", () => client.signature.startIdentityVerification("contractprobe", { consent: true })],
+    ["signature.stopReminders", () => client.signature.stopReminders("contractprobe")],
   ])("challenges an unauthenticated %s with 401", async (_name, call) => {
     const failure = await call().then(() => undefined, (error: unknown) => error);
     expect(failure).toBeInstanceOf(ApiError);

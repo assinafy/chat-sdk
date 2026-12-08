@@ -227,14 +227,14 @@ export function createChatTools(
 
     schemaTool({
       name: "delete_document",
-      description: "Delete a document. Only succeeds if the document's current status is `deletable`.",
+      description: "Delete a document only when it has no assignment.",
       schema: {
         type: "object",
         properties: { documentId: { type: "string" } },
         required: ["documentId"],
       },
       execute: async (args: { documentId: string }) => {
-        await client.documents.remove(args.documentId);
+        await client.documents.remove(args.documentId, { unassignedOnly: true });
         return { ok: true };
       },
     }),
@@ -342,7 +342,12 @@ export function createChatTools(
           },
           message: { type: "string" },
           expires_at: { type: "string", format: "date-time" },
-          copy_receivers: { type: "array", items: { type: "string" } },
+          copy_receiver_ids: { type: "array", items: { type: "string" } },
+          copy_receivers: {
+            type: "array", items: { type: "string" },
+            description: "Deprecated alias for `copy_receiver_ids`.",
+          },
+          reminder: { anyOf: [{ type: "string", enum: ["daily", "weekly"] }, { type: "null" }] },
           max_total_credits: { type: "number", minimum: 0, description: "Maximum credits to charge; use the total from the last estimate." },
         },
         required: ["documentId", "method"],
@@ -361,7 +366,9 @@ export function createChatTools(
           entries: args.entries,
           message: args.message,
           expires_at: args.expires_at,
+          copy_receiver_ids: args.copy_receiver_ids,
           copy_receivers: args.copy_receivers,
+          reminder: args.reminder,
           max_total_credits: args.max_total_credits,
         } as CreateAssignmentInput),
     }),
@@ -885,7 +892,7 @@ const DOCUMENT_STATUS_CODES: DocumentStatusCode[] = [
 
 const PAGINATION_SCHEMA = {
   page: { type: "integer", minimum: 1 },
-  perPage: { type: "integer", minimum: 1, maximum: 100 },
+  perPage: { type: "integer", minimum: 1, maximum: 50 },
 } as const;
 
 const WEBHOOK_ENDPOINT_SCHEMA = {

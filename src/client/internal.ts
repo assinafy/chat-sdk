@@ -45,8 +45,8 @@ export function pageQuery(page?: number, perPage?: number): Record<string, numbe
   if (page !== undefined && (!Number.isInteger(page) || page < 1)) {
     throw new ConfigurationError("page must be a positive integer");
   }
-  if (perPage !== undefined && (!Number.isInteger(perPage) || perPage < 1 || perPage > 100)) {
-    throw new ConfigurationError("perPage must be an integer between 1 and 100");
+  if (perPage !== undefined && (!Number.isInteger(perPage) || perPage < 1 || perPage > 50)) {
+    throw new ConfigurationError("perPage must be an integer between 1 and 50");
   }
   return { page, "per-page": perPage };
 }

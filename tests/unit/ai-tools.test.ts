@@ -247,6 +247,8 @@ describe("createChatTools", () => {
       documentId: "d1",
       method: "virtual",
       signers: [{ id: "s1" }],
+      copy_receiver_ids: ["copy1"],
+      reminder: "daily",
       unexpected: "do-not-send",
     });
 
@@ -256,6 +258,13 @@ describe("createChatTools", () => {
     >;
     expect(input).not.toHaveProperty("documentId");
     expect(input).not.toHaveProperty("unexpected");
+    expect(input).toMatchObject({ copy_receiver_ids: ["copy1"], reminder: "daily" });
+  });
+
+  it("protects AI document deletion from cancelling assigned documents", async () => {
+    const client = fakeClient();
+    await runTool(createChatTools(client), "delete_document", { documentId: "d1" });
+    expect(client.documents.remove).toHaveBeenCalledWith("d1", { unassignedOnly: true });
   });
 
   it("preserves zero credit ceilings and rejects invalid limits before creating anything", async () => {
@@ -382,7 +391,7 @@ describe("createChatTools", () => {
     await expect(invalidSigner).rejects.toThrow(
       /full_name.*required/,
     );
-    await expect(runTool(tools, "list_signers", { perPage: 101 })).rejects.toThrow(/at most 100/);
+    await expect(runTool(tools, "list_signers", { perPage: 51 })).rejects.toThrow(/at most 50/);
     await expect(runTool(tools, "list_templates", { page: 0 })).rejects.toThrow(/at least 1/);
     await expect(
       runTool(tools, "estimate_assignment_cost", { documentId: "document" }),

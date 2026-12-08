@@ -7,7 +7,7 @@
 [![npm version](https://img.shields.io/npm/v/@assinafy/chat-sdk.svg)](https://www.npmjs.com/package/@assinafy/chat-sdk)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A hand-written TypeScript SDK with zero runtime dependencies for all 147
+A hand-written TypeScript SDK with zero runtime dependencies for all 148
 published Assinafy v1 operations, OAuth 2.1, signing workflows, chat, cards,
 and LLM tools.
 
@@ -66,9 +66,10 @@ const pdf = await client.documents.download(documentId, "certificated");
 6. Follow progress with webhooks or bounded polling.
 7. Download `certificated`, `certificate-page`, `pades`, or `bundle`.
 
-While a document is `pending_signature` or `pending_identity_review`,
-`documents.cancel(documentId)` cancels and preserves it. `remove` also deletes
-it when the resulting status is deletable.
+`documents.cancel(documentId)` cancels and preserves a document. `remove` may
+cancel and delete an assigned document; use
+`remove(documentId, { unassignedOnly: true })` to delete only when no assignment
+exists.
 
 ```ts
 const signer = await client.signers.create(accountId, {
@@ -91,6 +92,9 @@ const assignment = await client.assignments.create(document.id, {
   signers: [{ id: signer.id, verification_method: "Email", notification_methods: ["Email"] }],
 });
 ```
+
+When enabled by the plan, automatic reminders accept `daily` or `weekly` on assignments and envelopes.
+The signer can stop them with `signature.stopReminders(accessCode)`.
 
 | Verification | Notification | Main requirements |
 | --- | --- | --- |

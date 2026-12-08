@@ -64,7 +64,7 @@ export class AssignmentsResource {
   /**
    * `GET /assignments` — the workspace's assignments. Pass `accountId` unless
    * using OAuth, which selects its connected workspace. Query: `accountId`,
-   * `sort`, `page`, `per-page` (1–100). Returns {@link Assignment}
+   * `sort`, `page`, `per-page` (1–50). Returns {@link Assignment}
    * objects with `X-Pagination-*` metadata.
    */
   async list(query: ListAssignmentsQuery = {}): Promise<Page<Assignment>> {
@@ -83,7 +83,7 @@ export class AssignmentsResource {
    * Request: `{ method: "virtual" | "collect", signers: [{ id,
    * verification_method?: "Email" | "Whatsapp" | "DigitalCertificate" | "IdDocumentFaceMatchBasic",
    * notification_methods?: ("Email" | "Whatsapp")[], embedded?, sign_as?, step? }], entries?,
-   * message?, expires_at?, copy_receivers?, max_total_credits? }`. `entries` (page placements) is
+   * message?, expires_at?, copy_receiver_ids?, reminder?, max_total_credits? }`. `entries` (page placements) is
    * required for `collect`. The `signerIds`/`signer_ids` aliases are
    * normalized into `signers`. `DigitalCertificate` signers require
    * `method: "virtual"`. Response: the created {@link Assignment}, including
@@ -328,7 +328,9 @@ function normalizeAssignmentInput(
   input: CreateAssignmentInput | EstimateAssignmentCostInput | ScheduleAssignmentInput,
 ): Record<string, unknown> & { signers?: EstimateAssignmentSignerInput[] } {
   const { signerIds, signer_ids, signers, method } = input;
-  const { expiration, expires_at, message, copy_receivers, max_total_credits } = input as CreateAssignmentInput;
+  const {
+    expiration, expires_at, message, copy_receiver_ids, copy_receivers, reminder, max_total_credits,
+  } = input as CreateAssignmentInput;
   const ids = [...(signer_ids ?? []), ...(signerIds ?? [])];
   const explicit = signers ?? [];
   const seen = new Set(explicit.map((s) => s.id).filter(Boolean));
@@ -344,7 +346,8 @@ function normalizeAssignmentInput(
   return {
     method,
     message,
-    copy_receivers,
+    copy_receiver_ids: copy_receiver_ids ?? copy_receivers,
+    reminder,
     max_total_credits,
     expires_at: expires_at === undefined ? expiration : expires_at,
     ...(merged.length > 0 ? { signers: merged } : {}),

@@ -136,9 +136,9 @@ export class EnvelopesResource {
 }
 
 function envelopeFields(input: CreateEnvelopeInput): CreateEnvelopeInput {
-  const { name, message, max_total_credits, signers, documents } = input;
+  const { name, message, max_total_credits, reminder, signers, documents } = input;
   return {
-    name, message, max_total_credits,
+    name, message, max_total_credits, reminder,
     signers: signers.map(({ id, verification_method, notification_methods, embedded }) => ({
       id, verification_method, notification_methods, embedded,
     })),

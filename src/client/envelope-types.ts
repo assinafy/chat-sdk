@@ -2,6 +2,7 @@ import type {
   AssignmentEntryInput,
   DocumentActivity,
   DocumentStatusCode,
+  AutomaticReminder,
   NotificationMethod,
   SigningUrl,
   VerificationMethod,
@@ -33,6 +34,8 @@ export interface CreateEnvelopeInput {
   message?: string | null;
   /** Refuse the whole creation with 409 when its cost exceeds this ceiling. */
   max_total_credits?: number;
+  /** Automatic email reminders for the whole envelope; null or omission disables them. */
+  reminder?: AutomaticReminder | null;
   signers: EnvelopeSignerInput[];
   documents: EnvelopeDocumentInput[];
 }

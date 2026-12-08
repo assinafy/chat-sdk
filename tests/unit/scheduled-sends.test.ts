@@ -11,11 +11,13 @@ function setup(data: unknown = [], status = 200) {
 
 const assignment = {
   send_at: 1_900_000_000, expires_at: null, max_total_credits: 0,
+  copy_receiver_ids: ["copy"], reminder: "daily" as const,
   signers: [{ id: "s", sign_as: "Witness" as const, embedded: false }],
 };
 const envelope = {
   name: "Scheduled envelope", send_at: "2030-01-01T12:00:00Z", message: null,
-  max_total_credits: 0, signers: [{ id: "s" }], documents: [{ id: "d", signer_ids: ["s"] }],
+  max_total_credits: 0, reminder: "weekly" as const,
+  signers: [{ id: "s" }], documents: [{ id: "d", signer_ids: ["s"] }],
 };
 
 describe("Scheduled sends and document participants", () => {
@@ -61,7 +63,7 @@ describe("Scheduled sends and document participants", () => {
     expect(fetch.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "PUT", "PUT"]);
     expect(fetch.mock.calls.every(([, init]) => init?.body === undefined)).toBe(true);
     await expect(client.assignments.listScheduledSends("a", { page: 0 })).rejects.toBeInstanceOf(ConfigurationError);
-    await expect(client.assignments.listScheduledSends("a", { perPage: 101 })).rejects.toBeInstanceOf(ConfigurationError);
+    await expect(client.assignments.listScheduledSends("a", { perPage: 51 })).rejects.toBeInstanceOf(ConfigurationError);
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 

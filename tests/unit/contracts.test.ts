@@ -47,7 +47,7 @@ describe("ContractsResource", () => {
     const { client, fetch } = setup();
     await client.contracts.list("account");
     expect(String(fetch.mock.calls[0]![0])).toBe("https://example.test/v1/accounts/account/contracts");
-    const promise = client.contracts.list("account", { perPage: 101 });
+    const promise = client.contracts.list("account", { perPage: 51 });
     await expect(promise).rejects.toBeInstanceOf(ConfigurationError);
     expect(fetch).toHaveBeenCalledTimes(1);
   });

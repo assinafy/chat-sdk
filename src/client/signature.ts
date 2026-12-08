@@ -41,6 +41,7 @@ const paths = {
   copyDownload: (token: string) => `/signers/downloads/${encodeURIComponent(token)}`,
   identityVerification: () => `/signers/identity-verification`,
   acceptTerms: () => `/signers/accept-terms`,
+  stopReminders: () => "/signers/stop-reminders",
   verify: () => `/verify`,
   upload: () => `/signature`,
   get: (type: string) => `/signature/${encodeURIComponent(type)}`,
@@ -146,6 +147,15 @@ export class SignatureResource {
   /** `PUT /signers/accept-terms` — accept the signer terms of use. No body; resolves on success. */
   async acceptTerms(accessCode: string): Promise<void> {
     await this.signer.put<unknown>(withAccessCode(paths.acceptTerms(), accessCode));
+  }
+
+  /**
+   * `PUT /signers/stop-reminders` — stop automatic reminders for this signing
+   * request, or its whole envelope. Manual and deadline reminders continue.
+   * Calling it again has no additional effect.
+   */
+  async stopReminders(accessCode: string): Promise<void> {
+    await this.signer.put<unknown>(withAccessCode(paths.stopReminders(), accessCode));
   }
 
   /**

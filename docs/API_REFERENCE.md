@@ -3,7 +3,7 @@
 This is the reference for the public surface of `@assinafy/chat-sdk`.
 The REST contracts follow the official OpenAPI document at
 [`https://api.assinafy.com.br/v1/docs/openapi.json`](https://api.assinafy.com.br/v1/docs/openapi.json)
-and all 147 published operations are indexed in the
+and all 148 published operations are indexed in the
 [API operation index](./API_COVERAGE.md).
 
 The client exposes the API operations plus pagination helpers, deprecated
@@ -83,7 +83,7 @@ assembled from the unwrapped array and `X-Pagination-*` headers:
 ```
 
 Pagination uses positive integer `page` values and `perPage` values from 1 to
-100. Promise-returning methods reject invalid arguments asynchronously, including
+50. Promise-returning methods reject invalid arguments asynchronously, including
 pagination and assignment validation. The SDK rejects values outside those bounds before transport and encodes
 `perPage` as `per-page`.
 
@@ -312,7 +312,7 @@ Contract state is independent of document signing. Reads need OAuth
 | <a id="documents-upload"></a>`documents.upload(accountId, input)` | `POST /accounts/{accountId}/documents` | account | [`multipart/form-data`](#document-upload-request) | [`Document`](#document-response) |
 | <a id="documents-get"></a>`documents.get(documentId, query?)` | `GET /documents/{documentId}` | account | optional [`expand`](#document-expansions-renders-and-guarded-creation) query | [`Document`](#document-response) |
 | <a id="documents-rename"></a>`documents.rename(documentId, name)` | `PATCH /documents/{documentId}` | account | [`{ name }`](#rename-document-request) | [`Document`](#document-response) |
-| <a id="documents-remove"></a>`documents.remove(documentId)` | `DELETE /documents/{documentId}` | account | path/query only | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
+| <a id="documents-remove"></a>`documents.remove(documentId, options?)` | `DELETE /documents/{documentId}` | account | optional [`unassignedOnly`](#document-deletion-request) query | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
 | <a id="documents-cancel"></a>`documents.cancel(documentId)` | `PUT /documents/{documentId}/cancel` | account | path/query only | [`Document`](#document-response) |
 | <a id="documents-download"></a>`documents.download(documentId, artifactName)` | `GET /documents/{documentId}/download/{artifactName}` | account | path/query only | native [`Response`](#unwrapped-json-pagination-raw-responses-and-void) |
 | <a id="documents-thumbnail"></a>`documents.thumbnail(documentId, query?)` | `GET /documents/{documentId}/thumbnail` | account | optional [`artifact: "certificated"`](#document-expansions-renders-and-guarded-creation) query | native [`Response`](#unwrapped-json-pagination-raw-responses-and-void) |
@@ -394,6 +394,7 @@ methods.
 | <a id="signature-get-identity-verification"></a>`signature.getIdentityVerification(accessCode)` | `GET /signers/identity-verification` | signer code | path/query only | [`IdentityVerification`](#identity-verification-response) |
 | <a id="signature-start-identity-verification"></a>`signature.startIdentityVerification(accessCode, input)` | `POST /signers/identity-verification` | signer code | [`StartIdentityVerificationInput`](#start-identity-verification-request) | [`IdentityVerificationSession`](#identity-verification-session-response) |
 | <a id="signature-accept-terms"></a>`signature.acceptTerms(accessCode)` | `PUT /signers/accept-terms` | signer code | path/query only | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
+| <a id="signature-stop-reminders"></a>`signature.stopReminders(accessCode)` | `PUT /signers/stop-reminders` | signer code | path/query only | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
 | <a id="signature-verify"></a>`signature.verify(accessCode, verificationCode)` | `POST /verify` | signer code | [`verification-code`](#verify-otp-request) | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
 | <a id="signature-upload"></a>`signature.upload(accessCode, image, contentType?, reuse?)` or `signature.upload(accessCode, type, image, contentType?, reuse?)` | `POST /signature` | signer code | [raw image + query](#signature-upload-request) | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
 | <a id="signature-download"></a>`signature.download(accessCode, type)` | `GET /signature/{signatureType}` | signer code | path/query only | native [`Response`](#unwrapped-json-pagination-raw-responses-and-void) |
@@ -1361,6 +1362,21 @@ rejected before transport; the API enforces the 2,000-page limit.
 }
 ```
 
+#### Document deletion request
+
+```json
+{
+  "unassignedOnly": true
+}
+```
+
+The SDK encodes this option as `unassigned_only=true`. It atomically deletes
+only an unassigned document; an assignment returns `409 DocumentAssigned` and
+the document remains unchanged. With the option omitted or false, the API may
+cancel an active assignment, notify its participants, record the cancellation,
+and then delete the document. A pending scheduled send is not an assignment and
+does not prevent deletion.
+
 #### Document cancellation response
 
 `documents.cancel(documentId)` sends `PUT /documents/{documentId}/cancel` with
@@ -1884,17 +1900,17 @@ directly is an SDK shorthand; the wire body is always the object above.
 ```json
 {
   "documents": 1,
-  "credits": 0.5,
+  "credits": 0.45,
   "needs_extra_document": false,
   "extra_document_cost": 0,
-  "total_credits": 0.5,
+  "total_credits": 0.45,
   "breakdown": [
     {
       "code": "SignatureDigitalCertificate",
       "name": "Digital certificate signature",
-      "cost": 0.5,
+      "cost": 0.45,
       "quantity": 1,
-      "unit_cost": 0.5
+      "unit_cost": 0.45
     }
   ],
   "document_balance": 90,
@@ -1902,13 +1918,13 @@ directly is an SDK shorthand; the wire body is always the object above.
   "has_sufficient_resources": true,
   "blocking_reason": null,
   "message": null,
-  "total": 0.5,
+  "total": 0.45,
   "currency": "BRL"
 }
 ```
 
 This example prices one digital-certificate signer with email notification: the
-signature costs 0.5 credit and the notification is free. WhatsApp notification
+signature costs 0.45 credit and the notification is free. WhatsApp notification
 adds 0.45 credit. Read the returned breakdown for the selected methods and plan.
 
 `CostEstimate` covers assignment and template estimation; its fields are optional
@@ -2230,7 +2246,8 @@ Virtual signature request:
   ],
   "message": "Please sign by Friday.",
   "expires_at": "2026-09-20T23:59:59Z",
-  "copy_receivers": ["sig_01J00000000000000000000001"],
+  "copy_receiver_ids": ["sig_01J00000000000000000000001"],
+  "reminder": "weekly",
   "max_total_credits": 0
 }
 ```
@@ -2271,18 +2288,25 @@ Collect assignment with a positioned field:
   ],
   "message": "Complete the field and sign.",
   "expires_at": "2026-09-20T23:59:59Z",
-  "copy_receivers": [],
+  "copy_receiver_ids": [],
+  "reminder": null,
   "max_total_credits": 0
 }
 ```
 
-SDK-only input aliases `signerIds`, `signer_ids`, and `expiration` are normalized
-to `signers: [{ id }]` and `expires_at` before the request is sent. Creation
-requires at least one signer from one of these sources. A `collect` assignment
-also requires at least one `entries` item; invalid inputs are rejected before
-transport. Each `copy_receivers` value is the ID of an existing signer record.
+SDK-only input aliases `signerIds`, `signer_ids`, `expiration`, and the deprecated
+`copy_receivers` are normalized to `signers: [{ id }]`, `expires_at`, and
+`copy_receiver_ids` before the request is sent. Creation requires at least one
+signer from one of these sources. A `collect` assignment also requires at least
+one `entries` item; invalid inputs are rejected before transport. Each
+`copy_receiver_ids` value is the ID of an existing signer record.
 The zero credit ceiling permits only a zero-credit assignment; estimate before
 setting a ceiling for paid verification or notification methods.
+
+`reminder` is `daily`, `weekly`, or null/omitted. Automatic reminders are email
+only, run on the service's weekday schedule, and stop after the signer signs,
+stops them through the reminder link, or the document closes or expires. The
+service limits them to five per signer and may restrict them by plan.
 
 `DigitalCertificate` signers require `method: "virtual"`. Their Web PKI flow
 completes a virtual signing item, while the ordinary signing endpoint refuses
@@ -2737,6 +2761,15 @@ The wire key is hyphenated:
 }
 ```
 
+#### Stop automatic reminders
+
+`signature.stopReminders(accessCode)` sends no body. It stops automatic
+reminders for that signing request, or for the whole envelope when the document
+belongs to one. Manual reminders and the deadline notice continue. The call is
+idempotent; the API returns `[]` and the SDK resolves `undefined`. A sequential
+step that has not started returns `400`, an unknown code `401`, and a closed
+request `410`.
+
 #### Signature upload request
 
 The request body is raw PNG bytes, not JSON or multipart data.
@@ -2844,6 +2877,10 @@ Contract events include `document_contract_updated`,
 `document_contract_expired`, `document_contract_renewed` and
 `document_contract_terminated`. Recover missed events through the document's
 activities and the contract list ordered by `-updated_at`.
+
+`signature_reminder_sent` records an automatic email reminder. Its document is
+both subject and object, and its payload identifies the signer. Each accepted
+automatic reminder also emits `signature_requested`.
 
 #### Webhook endpoint request
 
@@ -3497,12 +3534,12 @@ methods.
 | `delete_signer` | `{ accountId?, signerId }` | `{ "ok": true }` |
 | `list_documents` | `{ accountId?, status?, search?, method?, tags?, sort?, page?, perPage? }` | [`Page<Document>`](#document-response) |
 | `get_document` | `{ documentId }` | [`Document`](#document-response) |
-| `delete_document` | `{ documentId }` | `{ "ok": true }` |
+| `delete_document` | `{ documentId }`; refuses assigned documents without cancelling them | `{ "ok": true }` |
 | `document_activities` | `{ documentId }` | [`DocumentActivity[]`](#document-activity-response) |
 | `rename_document` | `{ documentId, name }` | [`Document`](#document-response) |
 | `search_documents` | `{ accountId?, search?, status?, page?, perPage? }` | [`Page<Document>`](#document-response) |
 | `list_document_statuses` | `{}` | [`DocumentStatus[]`](#document-status-response) |
-| `create_assignment` | `{ documentId, method, signers / signer_ids / signerIds, entries?, message?, expires_at?, copy_receivers? }`; one nonempty signer source is required, and collect requires nonempty `entries` | [`Assignment`](#assignment-response) |
+| `create_assignment` | `{ documentId, method, signers / signer_ids / signerIds, entries?, message?, expires_at?, copy_receiver_ids? / copy_receivers? (deprecated), reminder? }`; one nonempty signer source is required, and collect requires nonempty `entries` | [`Assignment`](#assignment-response) |
 | `estimate_assignment_cost` | `{ documentId, method?, signers?, signer_ids?, entries? }` | [`CostEstimate`](#cost-estimate-response) |
 | `list_templates` | `{ accountId?, search?, page?, perPage? }` | [`Page<Template>`](#template-response) |
 | `instantiate_template` | `{ accountId?, templateId, name?, message?, signers, tags?, editor_fields?, expires_at? }` | [`Document`](#document-response) |
@@ -3715,8 +3752,7 @@ features return `403 PlanRestricted`. Missing OAuth scope returns
 The SDK sends these as query parameters (`perPage` becomes `per-page`). Status
 is `open` when any document remains open, or `closed` when all are signed,
 declined, cancelled, expired or failed. Results are newest first. Pagination
-requires positive integers; the SDK accepts up to 100, while this API caps
-the returned page at 50.
+requires positive integers and accepts up to 50.
 
 ### Envelope create request
 
@@ -3730,6 +3766,7 @@ least one document; every document must have no existing assignment.
   "name": "Service agreement",
   "message": "Please sign the agreement and its attachment.",
   "max_total_credits": 1.5,
+  "reminder": "weekly",
   "signers": [
     {
       "id": "signer1",
@@ -3761,6 +3798,11 @@ document; biometric checks and notifications are charged once per signer for
 the envelope. The envelope consumes one document allowance, regardless of its
 document count. Embedded signing is limited to supported non-certificate,
 non-biometric verification; its response link is null.
+
+`reminder` is `daily`, `weekly`, or null/omitted and applies to the whole
+envelope. Each signer receives one automatic email covering all outstanding
+envelope documents. Stopping reminders from one reminder link stops them for
+the envelope; documents added later inherit the setting.
 
 For `collect`, supply `entries` as in the complete
 [add-document request](#envelope-add-document-request); `signer_ids` must match
@@ -4383,7 +4425,7 @@ Upload the document, resolve its contacts, estimate the assignment cost, then
 schedule. `send_at` accepts an ISO date-time or Unix seconds from one hour to
 90 days ahead. The other fields
 use the create-assignment shape, including collect `entries`, `message`,
-`copy_receivers` and `max_total_credits`. `method` defaults to `virtual`.
+`copy_receiver_ids`, `reminder` and `max_total_credits`. `method` defaults to `virtual`.
 Scheduled `expires_at` also accepts Unix seconds or null and must be at least
 two hours after `send_at`.
 
@@ -4394,7 +4436,8 @@ two hours after `send_at`.
   "signers": [{ "id": "signer1", "verification_method": "Email", "notification_methods": ["Email"], "embedded": false, "sign_as": "Witness" }],
   "message": "Please sign the test agreement",
   "expires_at": null,
-  "copy_receivers": [],
+  "copy_receiver_ids": [],
+  "reminder": "daily",
   "max_total_credits": 0
 }
 ```
@@ -4425,6 +4468,7 @@ be at least two hours after `send_at`.
   "name": "Scheduled agreement",
   "message": null,
   "max_total_credits": 0,
+  "reminder": "weekly",
   "signers": [{ "id": "signer1", "verification_method": "Email", "notification_methods": ["Email"], "embedded": false }],
   "documents": [{ "id": "document1", "method": "virtual", "signer_ids": ["signer1"], "expires_at": null, "copy_receiver_ids": [] }]
 }
@@ -4457,7 +4501,7 @@ postpones a pending send. Cancellation creates neither assignment nor envelope.
 
 ### Scheduled send list response
 
-Newest first, 20 per page by default; `perPage` accepts 1–100. An SDK example:
+Newest first, 20 per page by default; `perPage` accepts 1–50. An SDK example:
 
 ```json
 {
