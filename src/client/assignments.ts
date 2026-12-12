@@ -80,24 +80,25 @@ export class AssignmentsResource {
   /**
    * `POST /documents/{documentId}/assignments` — request signatures.
    *
-   * Request: `{ method: "virtual" | "collect", signers: [{ id,
+   * Request: `{ method?: "virtual" | "collect", signers?: [{ id,
    * verification_method?: "Email" | "Whatsapp" | "DigitalCertificate" | "IdDocumentFaceMatchBasic",
    * notification_methods?: ("Email" | "Whatsapp")[], embedded?, sign_as?, step? }], entries?,
    * message?, expires_at?, copy_receiver_ids?, reminder?, max_total_credits? }`. `entries` (page placements) is
-   * required for `collect`. The `signerIds`/`signer_ids` aliases are
+   * required for `collect`, which can infer signers from fields. The `signerIds`/`signer_ids` aliases are
    * normalized into `signers`. `DigitalCertificate` signers require
    * `method: "virtual"`. Response: the created {@link Assignment}, including
    * `signing_urls`.
    */
   async create(documentId: string, input: CreateAssignmentInput): Promise<Assignment> {
     const body = normalizeAssignmentInput(input);
-    if (!Array.isArray(body.signers) || body.signers.length === 0) {
+    assertDigitalCertificateMethod(input.method ?? "virtual", body.signers);
+    if (input.method === "collect") {
+      if (!input.entries?.some((entry) => entry.fields?.length)) {
+        throw new ConfigurationError("Collect assignments require at least one field entry");
+      }
+    } else if (!body.signers?.length) {
       throw new ConfigurationError("AssignmentsResource.create requires at least one signer");
     }
-    if (input.method === "collect" && (!input.entries || input.entries.length === 0)) {
-      throw new ConfigurationError("Collect assignments require at least one field entry");
-    }
-    assertDigitalCertificateMethod(input.method, body.signers);
     return this.http.post<Assignment>(paths.collection(documentId), {
       ...body,
       entries: collectEntries(input.entries),

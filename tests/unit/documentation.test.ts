@@ -14,6 +14,7 @@ const RESOURCE_NAMES = [
   "signature",
   "signers",
   "tags",
+  "teams",
   "templates",
   "users",
   "webhooks",

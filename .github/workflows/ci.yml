@@ -20,7 +20,7 @@ jobs:
     name: Unit (Node ${{ matrix.node }})
     strategy:
       matrix:
-        node: [24.23.0, 26.14.0]
+        node: [24.24.0, 26.15.0]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

@@ -88,6 +88,7 @@ export {
   EmbeddedResource,
   FieldsResource,
   TagsResource,
+  TeamsResource,
   type DeleteTagResult,
   type DetachTagResult,
   TemplatesResource,

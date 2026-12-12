@@ -27,6 +27,7 @@ import type {
   SearchSignerDocumentsQuery,
   SignFieldEntry,
   SignerSelf,
+  Language,
   StartIdentityVerificationInput,
 } from "./types.js";
 
@@ -41,6 +42,7 @@ const paths = {
   copyDownload: (token: string) => `/signers/downloads/${encodeURIComponent(token)}`,
   identityVerification: () => `/signers/identity-verification`,
   acceptTerms: () => `/signers/accept-terms`,
+  language: () => "/signers/language",
   stopReminders: () => "/signers/stop-reminders",
   verify: () => `/verify`,
   upload: () => `/signature`,
@@ -73,11 +75,16 @@ export class SignatureResource {
    * `GET /signers/self` — the signer's own record.
    *
    * Response: `{ resource, id, full_name, email, whatsapp_phone_number,
-   * government_id, has_accepted_terms, has_signature, has_initial,
+   * government_id, language, has_accepted_terms, has_signature, has_initial,
    * is_signature_reusable, verification_method }`.
    */
   async self(accessCode: string): Promise<SignerSelf> {
     return this.signer.get<SignerSelf>(withAccessCode(paths.self(), accessCode));
+  }
+
+  /** Choose the signing page and message language before verification. Persists in this workspace. */
+  async setLanguage(accessCode: string, language: Language): Promise<{ language: Language }> {
+    return this.signer.put(withAccessCode(paths.language(), accessCode), { language });
   }
 
   /** Workspace branding for the signer, available before verification and after deletion. */
@@ -348,17 +355,17 @@ export class SignatureResource {
 
   /**
    * `GET /signers/{signerId}/documents/{documentId}/download/{artifactName}` —
-   * public signer-link download, returned as a raw `Response`.
-   * @param accessCode Deprecated and ignored; this route is public.
+   * download the original while signing. Other artifacts return 403.
+   * Omitting the code for a legacy link yields a 302 ApiError without following the redirect.
    */
-  downloadDocument(
+  async downloadDocument(
     signerId: string,
     documentId: string,
     artifactName: DocumentArtifactName,
     accessCode?: string,
   ): Promise<Response> {
-    void accessCode;
-    return this.signer.rawRequest(paths.signerDownload(signerId, documentId, artifactName));
+    const path = paths.signerDownload(signerId, documentId, artifactName);
+    return this.signer.rawRequest(accessCode === undefined ? path : withAccessCode(path, accessCode));
   }
 }
 

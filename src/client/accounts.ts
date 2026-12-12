@@ -13,6 +13,8 @@ import { toUploadBlob } from "./internal.js";
 import type {
   Account,
   AccountTheme,
+  AccountIdentity,
+  UpdateAccountIdentityInput,
   AccountUsage,
   NotificationPolicy,
   UpdateNotificationPolicyInput,
@@ -56,6 +58,25 @@ export class AccountsResource {
   /** Fetch a single workspace account by id. */
   async get(accountId: string, query: { expand?: "signing_features" } = {}): Promise<Account> {
     return this.http.get<Account>(withQuery(paths.item(accountId), { expand: query.expand }));
+  }
+
+  /** Read the workspace identity, including its address. Owner only, unavailable to OAuth apps. */
+  getCustomer(accountId: string): Promise<AccountIdentity> {
+    return this.http.get(`${paths.item(accountId)}/customer`);
+  }
+
+  /**
+   * Save the workspace identity as its owner, outside OAuth. The first save requires
+   * name, taxpayer_id, phone_number, email and address with line1, house_number,
+   * neighborhood and postal_code. Later saves accept partial changes.
+   */
+  async updateCustomer(accountId: string, input: UpdateAccountIdentityInput): Promise<AccountIdentity> {
+    const { name, taxpayer_id, phone_number, email, municipal_inscription, state_inscription, company, address } = input;
+    const { line1, line2, house_number, neighborhood, city, state, postal_code } = address ?? {};
+    return this.http.put(`${paths.item(accountId)}/customer`, {
+      name, taxpayer_id, phone_number, email, municipal_inscription, state_inscription, company,
+      address: address && { line1, line2, house_number, neighborhood, city, state, postal_code },
+    });
   }
 
   /** Plan and remaining balances. Third-party OAuth applications receive 403. */

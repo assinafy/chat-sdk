@@ -261,6 +261,21 @@ describe("createChatTools", () => {
     expect(input).toMatchObject({ copy_receiver_ids: ["copy1"], reminder: "daily" });
   });
 
+  it("supports placed signers and passes the template team without requiring workspace tools", async () => {
+    const client = fakeClient();
+    const tools = createChatTools(client);
+    const entries = [{ page_id: "p", fields: [{
+      signer_id: "s", field_id: "f", display_settings: { left: 0, top: 0, width: 10, height: 10, fontSize: 10 },
+    }] }];
+    await runTool(tools, "create_assignment", { documentId: "d", method: "collect", entries, expires_at: 0 });
+    expect(client.assignments.create).toHaveBeenCalledWith("d", expect.objectContaining({ entries, expires_at: 0 }));
+    await expect(runTool(tools, "create_assignment", {
+      documentId: "d", method: "virtual", entries,
+    })).rejects.toBeInstanceOf(ConfigurationError);
+    await runTool(tools, "instantiate_template", { templateId: "t", team_id: "team", signers: [{ role_id: "r", id: "s" }] });
+    expect(client.templates.instantiate).toHaveBeenCalledWith("acct", "t", expect.objectContaining({ team_id: "team" }));
+  });
+
   it("protects AI document deletion from cancelling assigned documents", async () => {
     const client = fakeClient();
     await runTool(createChatTools(client), "delete_document", { documentId: "d1" });

@@ -7,7 +7,7 @@
 [![npm version](https://img.shields.io/npm/v/@assinafy/chat-sdk.svg)](https://www.npmjs.com/package/@assinafy/chat-sdk)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-SDK TypeScript manual e sem dependências de runtime para as 148 operações publicadas da API Assinafy v1, OAuth 2.1, fluxos de assinatura, chat, cards e ferramentas de LLM.
+SDK TypeScript manual e sem dependências de runtime para as 162 operações publicadas da API Assinafy v1, OAuth 2.1, fluxos de assinatura, chat, cards e ferramentas de LLM.
 
 - [Referência completa: métodos e payloads](docs/API_REFERENCE.md)
 - [Mapa das operações](docs/API_COVERAGE.md)
@@ -27,7 +27,6 @@ import { AssinafyClient } from "@assinafy/chat-sdk/client";
 const client = new AssinafyClient({
   apiKey: process.env.ASSINAFY_API_KEY,
   accountId: process.env.ASSINAFY_ACCOUNT_ID,
-  baseUrl: "https://sandbox.assinafy.com.br/v1", // omita para produção
 });
 ```
 
@@ -76,9 +75,12 @@ const estimate = await client.assignments.estimateCost(document.id, {
 if (!estimate.has_sufficient_resources) throw new Error(estimate.message ?? "Recursos insuficientes");
 const assignment = await client.assignments.create(document.id, {
   method: "virtual",
+  max_total_credits: estimate.total_credits,
   signers: [{ id: signer.id, verification_method: "Email", notification_methods: ["Email"] }],
 });
 ```
+
+Em `collect`, envie pelo menos um campo em `entries`. Os campos identificam os signatários. Envie `signers` para definir canais, etapas ou capacidades. Antes da verificação, `signature.setLanguage(accessCode, "pt-BR")` ou `"en"` define o idioma da página e das próximas mensagens.
 
 Quando o plano permitir, lembretes automáticos aceitam `daily` ou `weekly` em assignments e envelopes.
 O signatário pode interrompê-los com `signature.stopReminders(accessCode)`.
@@ -102,7 +104,7 @@ await client.assignments.reviewSignerIdentity(documentId, assignmentId, signerId
 
 Evidências são `no-store`, deixam de existir após a decisão e não devem ir para ferramentas de LLM. Rejeição cancela o documento e notifica os participantes.
 
-O signatário usa o código entregue fora de banda:
+O signatário usa o código entregue fora de banda. Para ler o documento, baixar o original ou validar campos como signatário, passe [`{ accessCode }`](docs/API_REFERENCE.md#signer-document-access).
 
 ```ts
 const self = await client.signature.self(accessCode); // verifique verification_method antes do OTP
@@ -167,6 +169,10 @@ Envelopes agrupam documentos com `client.envelopes`: estime, crie com `max_total
 `accounts.get(accountId, { expand: "signing_features" })` informa os recursos habilitados. `accounts.getUsage`, políticas de notificação e preferências push não aceitam OAuth de terceiros. `signature.getTheme`/`downloadLogo` usam somente o código do signatário; `sendCertifiedCopy` envia ao contato original. `rotateEndpointSecret(..., { keep_previous: true })` mantém ambas as assinaturas por 24 horas.
 
 Use `assignments.schedule` ou `envelopes.schedule` com `send_at`, acompanhe com `assignments.listScheduledSends` e cancele com `cancelScheduledSend` ou antecipe com `sendScheduledNow`. Agendar não envia nem cobra; despachar usa os recursos atuais. `sign_as` define a capacidade do signatário; `getSignerCapacities` e `getNotificationHistory` retornam capacidades e entrega. `documents.setWatchers` configura contatos que recebem o status final; `envelopes.estimateResendCost` estima lembretes. [Fluxos e payloads](docs/API_REFERENCE.md#scheduled-sends-and-participant-tracking).
+
+## Equipes e dados da conta
+
+Liste as equipes com `teams.list(accountId)`. Para restringir o acesso desde a criação, informe `team_id` em `documents.upload` ou `templates.instantiate`. Use `documents.setTeam` ou `envelopes.setTeam` para mover itens. Sem equipe, todo o workspace tem acesso. O titular gerencia membros e permissões em `client.teams`. OAuth usa `teams:read` e `teams:write`. Só o titular, fora do OAuth, pode alterar o acesso de credenciais e consultar ou salvar o cadastro com `accounts.getCustomer` e `accounts.updateCustomer`. [Fluxo e payloads](docs/API_REFERENCE.md#teams-workspace-identity-and-signer-language).
 
 ## Chat, cards e LLM
 

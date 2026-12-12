@@ -250,10 +250,13 @@ describe("AssinafyClient resource paths", () => {
       signers: [{ id: "s1" }],
       expiration: "2030-08-03T21:00:00Z",
     });
+    const entries = [{ page_id: "p1", fields: [{
+      signer_id: "s1", field_id: "f1", display_settings: { left: 0, top: 0, width: 10, height: 10, fontSize: 10 },
+    }] }];
     await client.assignments.create("doc 1", {
       method: "collect",
       signers: [{ id: "s1" }],
-      entries: [{ page_id: "p1", fields: [] }],
+      entries,
     });
     await client.assignments.create("doc 1", {
       method: "virtual",
@@ -283,7 +286,7 @@ describe("AssinafyClient resource paths", () => {
     expect(requests[4]!.body).toEqual({
       method: "collect",
       signers: [{ id: "s1" }],
-      entries: [{ page_id: "p1", fields: [] }],
+      entries,
     });
     expect(requests[5]!.body).toEqual({
       method: "virtual",
@@ -309,6 +312,9 @@ describe("AssinafyClient resource paths", () => {
         signers: [{ id: "s1" }],
       } as never),
     ).rejects.toThrow("at least one field entry");
+    await expect(client.assignments.create("doc", {
+      method: "collect", entries: [{ page_id: "page", fields: [] }],
+    })).rejects.toThrow("at least one field entry");
     // `signers` is required for virtual (and an omitted method), `entries` for collect.
     await expect(client.assignments.estimateCost("doc", { method: "virtual" })).rejects.toThrow(
       "at least one signer",
@@ -370,17 +376,29 @@ describe("AssinafyClient resource paths", () => {
     expect(requests[0]!.body).toEqual({ signers: [{ verification_method: "DigitalCertificate" }] });
   });
 
-  it.each(["Email", "Whatsapp", "DigitalCertificate", "IdDocumentFaceMatchBasic"])(
-    "forwards %s verification and its notification through assignment and template flows",
-    async (verification_method) => {
-      const { client, requests } = makeClient([{}, {}, {}, {}]);
-      const options = { verification_method, notification_methods: [verification_method === "Whatsapp" ? "Whatsapp" : "Email"] };
+  it.each([
+    ["Email", "Email"], ["Whatsapp", "Whatsapp"],
+    ["DigitalCertificate", "Email"], ["DigitalCertificate", "Whatsapp"],
+    ["IdDocumentFaceMatchBasic", "Email"], ["IdDocumentFaceMatchBasic", "Whatsapp"],
+  ] as const)(
+    "forwards %s verification with %s notification through all send and estimate flows",
+    async (verification_method, channel) => {
+      const { client, requests } = makeClient();
+      const options = { verification_method, notification_methods: [channel] };
       await client.assignments.create("d", { method: "virtual", signers: [{ id: "s", ...options }] });
       await client.assignments.estimateCost("d", { method: "virtual", signers: [options] });
       await client.templates.instantiate("acct", "t", { signers: [{ role_id: "r", id: "s", ...options }] });
       await client.templates.estimateCost("acct", "t", { signers: [{ role_id: "r", ...options }] });
+      const signers = [{ id: "s", ...options }];
+      const send_at = "2030-01-01T12:00:00Z";
+      const envelope = { name: "Example", signers, documents: [{ id: "d", signer_ids: ["s"] }] };
+      await client.assignments.schedule("d", { send_at, signers });
+      await client.envelopes.estimateCost("acct", envelope);
+      await client.envelopes.create("acct", envelope);
+      await client.envelopes.schedule("acct", { ...envelope, send_at });
       expect(requests.map((request) => (request.body as { signers: unknown[] }).signers)).toEqual([
-        [{ id: "s", ...options }], [options], [{ role_id: "r", id: "s", ...options }], [{ role_id: "r", ...options }],
+        signers, [options], [{ role_id: "r", id: "s", ...options }], [{ role_id: "r", ...options }],
+        signers, signers, signers, signers,
       ]);
     },
   );
@@ -625,15 +643,44 @@ describe("AssinafyClient resource paths", () => {
     expect(requests[5]!.body).toEqual([{ field_id: "field 1", value: "abc" }]);
   });
 
-  it("rejects a signer access code on the workspace-only field validation", async () => {
-    const { client, requests } = makeClient();
+  it.each([undefined, "workspace-token"])("uses only the signer code for document and field access (%s)", async (token) => {
+    const { client, requests } = makeClient([], token);
+    const options = { accessCode: "code&value" };
+    await client.fields.validate("acct", "f", "x", options);
+    await client.fields.validateMultiple("acct", [{ field_id: "f", value: "x" }], options);
+    const doc = await client.documents.get("d", options);
+    expectTypeOf(doc.assignment).toEqualTypeOf<import("../../src/client/types.js").SigningDocument["assignment"]>();
+    await client.documents.download("d", "original", options);
+    await client.documents.thumbnail("d", options);
+    await client.documents.downloadPage("d", "p", options);
+    await client.signature.downloadDocument("s", "d", "original", options.accessCode);
+    expect(requests.map(({ url }) => new URL(url).pathname)).toEqual([
+      "/v1/accounts/acct/fields/f/validate", "/v1/accounts/acct/fields/validate-multiple",
+      "/v1/documents/d", "/v1/documents/d/download/original", "/v1/documents/d/thumbnail",
+      "/v1/documents/d/pages/p/download", "/v1/signers/s/documents/d/download/original",
+    ]);
+    expect(requests[0]!.body).toEqual({ value: "x" });
+    expect(requests[1]!.body).toEqual([{ field_id: "f", value: "x" }]);
+    expect(new URL(requests[5]!.url).searchParams.has("artifact")).toBe(false);
+    for (const { url, init } of requests) {
+      expect(new URL(url).searchParams.get("signer-access-code")).toBe(options.accessCode);
+      expect(new Headers(init.headers).has("x-api-key")).toBe(false);
+      expect(new Headers(init.headers).has("authorization")).toBe(false);
+    }
+  });
 
-    await expect(client.fields.validate("acct", "f", "x", { accessCode: "code" })).rejects.toThrow(
-      ConfigurationError,
-    );
-    await expect(
-      client.fields.validateMultiple("acct", [{ field_id: "f", value: "x" }], { accessCode: "" }),
-    ).rejects.toThrow(ConfigurationError);
+  it("rejects empty signer options without falling back to workspace access", async () => {
+    const { client, requests } = makeClient();
+    const options = { accessCode: " " };
+    for (const call of [
+      () => client.fields.validate("acct", "f", "x", options),
+      () => client.fields.validateMultiple("acct", [], { accessCode: undefined }),
+      () => client.documents.get("d", options),
+      () => client.documents.download("d", "original", options),
+      () => client.documents.thumbnail("d", options),
+      () => client.documents.downloadPage("d", "p", options),
+      () => client.signature.downloadDocument("s", "d", "original", ""),
+    ]) await expect(call()).rejects.toBeInstanceOf(ConfigurationError);
     expect(requests).toHaveLength(0);
   });
 
@@ -770,7 +817,7 @@ describe("AssinafyClient resource paths", () => {
     expect(requests[2]!.body).toEqual({ document_ids: ["doc1", "doc2"] });
     expect(requests[3]!.body).toEqual({ document_ids: ["doc1"], decline_reason: "No" });
     expect(new URL(requests[4]!.url).pathname).toBe("/v1/signers/signer%201/documents/doc%201/download/original");
-    expect(new URL(requests[4]!.url).searchParams.has("signer-access-code")).toBe(false);
+    expect(new URL(requests[4]!.url).searchParams.get("signer-access-code")).toBe("code");
   });
 
   it("rejects invalid pagination before transport", async () => {
@@ -1391,4 +1438,77 @@ describe("AssinafyClient resource paths", () => {
     expect(ids).toEqual(["d9"]);
     expect(new URL(requests[0]!.url).searchParams.get("page")).toBe("4");
   });
+});
+
+describe("workspace teams", () => {
+  it("creates a team, manages members and moves its contents before deletion", async () => {
+    const team = { id: "team/x", name: "Legal", visibility: "sender", member_ids: [] };
+    const reach = { api_key: false, oauth_grants: [{ id: "grant", client: null, workspace_wide: false }] };
+    const { client, requests } = makeClient([
+      team, [team], team, { team, credentials: [{ user_id: "u", ...reach }] }, reach, reach,
+      team, { documents: 1, envelopes: 0 }, { deleted: true },
+    ]);
+    const input = { name: team.name, visibility: "sender" as const, ignored: true };
+    const account = "account/x";
+    const created = await client.teams.create(account, input);
+    expect(await client.teams.list(account)).toEqual([created]);
+    await client.teams.update(account, created.id, { visibility: "team" });
+    const added = await client.teams.addMembers(account, created.id, ["u"]);
+    const member = added.credentials[0]!.user_id!;
+    expect(await client.teams.getMemberCredentials(account, member)).toEqual(reach);
+    const change = { api_key: false, oauth_grants: { grant: false }, ignored: true };
+    expect(await client.teams.updateMemberCredentials(account, member, change)).toEqual(reach);
+    expect(await client.teams.removeMember(account, created.id, member)).toEqual(team);
+    expect(await client.teams.move(account, created.id, null)).toEqual({ documents: 1, envelopes: 0 });
+    expect(await client.teams.remove(account, created.id)).toEqual({ deleted: true });
+    const root = "/v1/accounts/account%2Fx";
+    const path = root + "/teams/team%2Fx";
+    expect(requests.map(({ method, url, body }) => [method, new URL(url).pathname, body])).toEqual([
+      ["POST", root + "/teams", { name: "Legal", visibility: "sender" }],
+      ["GET", root + "/teams", undefined],
+      ["PUT", path, { visibility: "team" }],
+      ["POST", path + "/members", { user_ids: ["u"] }],
+      ["GET", root + "/members/u/credentials", undefined],
+      ["PUT", root + "/members/u/credentials", { api_key: false, oauth_grants: { grant: false } }],
+      ["DELETE", path + "/members/u", undefined],
+      ["PUT", path + "/move", { team_id: null }],
+      ["DELETE", path, undefined],
+    ]);
+    expect(requests.every(({ init }) => new Headers(init.headers).get("x-api-key") === "test-key")).toBe(true);
+  });
+
+  it("distinguishes protected deletion, workspace visibility and another team", async () => {
+    const { client, requests } = makeClient();
+    for (const target of [undefined, "", "a&b"]) await client.teams.remove("a", "t", target);
+    expect(requests.map(({ url }) => new URL(url).search)).toEqual(["", "?team_id=", "?team_id=a%26b"]);
+  });
+
+  it("files uploads, template documents and envelopes under the selected team", async () => {
+    const { client, requests } = makeClient([{ id: "d", team_id: "t" }]);
+    const doc = await client.documents.upload("a", { filename: "file.pdf", body: new Uint8Array(1), team_id: "t" });
+    expect((requests[0]!.body as FormData).get("team_id")).toBe(doc.team_id);
+    await client.documents.setTeam(doc.id, null);
+    await client.envelopes.setTeam("a", "e/x", "t");
+    const signers = [{ role_id: "r", id: "s" }];
+    await client.templates.instantiate("a", "tpl", { signers, team_id: null });
+    expect(requests.slice(1).map(({ method, url, body }) => [method, new URL(url).pathname, body])).toEqual([
+      ["PUT", "/v1/documents/d/team", { team_id: null }],
+      ["PUT", "/v1/accounts/a/envelopes/e%2Fx/team", { team_id: "t" }],
+      ["POST", "/v1/accounts/a/templates/tpl/documents", { signers, team_id: null }],
+    ]);
+  });
+});
+
+it("accepts virtual defaults, Unix expiry and collect signers inferred from fields", async () => {
+  const { client, requests } = makeClient();
+  const signers = [{ id: "s", verification_method: "DigitalCertificate" }];
+  await client.assignments.create("d", { signers, expires_at: 0, max_total_credits: null });
+  const entries = [{ page_id: "p", fields: [{
+    signer_id: "s", field_id: "f", display_settings: { left: 1, top: 2, width: 3, height: 4, fontSize: 12 },
+  }] }];
+  await client.assignments.create("d", { method: "collect", entries, expires_at: null });
+  expect(requests.map(({ body }) => body)).toEqual([
+    { signers, expires_at: 0, max_total_credits: null },
+    { method: "collect", entries, expires_at: null },
+  ]);
 });

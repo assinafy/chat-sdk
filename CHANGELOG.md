@@ -5,6 +5,32 @@ All notable changes to `@assinafy/chat-sdk` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.12.0] - 2026-12-12
+
+### Added
+
+- Workspace teams, membership and permission settings through `client.teams`,
+  including the `teams:read` and `teams:write` OAuth scopes.
+- Team selection on document upload and template creation, plus
+  `documents.setTeam` and `envelopes.setTeam` for existing records.
+- Workspace identity through `accounts.getCustomer` and `accounts.updateCustomer`,
+  subscription type and features in usage responses, and signer language
+  selection through `signature.setLanguage`.
+- Signer access codes for document detail, page images, thumbnails, original
+  downloads and field validation.
+
+### Fixed
+
+- `signature.downloadDocument` sends the supplied signer code without
+  workspace credentials.
+
+### Changed
+
+- Virtual assignments accept an omitted method, Unix expiration times and
+  nullable expiration and credit limits. Collect assignments can infer signers
+  from placed fields and require at least one field.
+- Development and CI use Node.js 24.24.0 and 26.15.0 LTS.
+
 ## [2.11.0] - 2026-12-08
 
 ### Added

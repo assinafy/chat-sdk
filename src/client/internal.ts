@@ -77,6 +77,12 @@ export function signerTransport(http: HttpClient): HttpClient {
   return anonymousTransport(http);
 }
 
+/** Select exactly one credential for routes accepting either workspace or signer access. */
+export function workspaceOrSigner(http: HttpClient, path: string, options: { accessCode?: string }) {
+  if (!("accessCode" in options)) return { http, path };
+  return { http: signerTransport(http), path: withAccessCode(path, options.accessCode ?? "") };
+}
+
 /** Credential-free copy of the transport for public API operations. */
 export function anonymousTransport(http: HttpClient): HttpClient {
   return http.fork({ auth: { kind: "none" } });

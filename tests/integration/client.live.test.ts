@@ -522,7 +522,7 @@ describeLive("Assinafy API — live sandbox", () => {
     const searchedDocs = await publicClient.signature.searchDocuments(a.id, accessCode, doc.name);
     expect(Array.isArray(searchedDocs.data)).toBe(true);
 
-    const signerDownload = await publicClient.signature.downloadDocument(a.id, doc.id, "original");
+    const signerDownload = await publicClient.signature.downloadDocument(a.id, doc.id, "original", accessCode);
     expect(signerDownload.ok).toBe(true);
 
     await publicClient.signature.decline(doc.id, assignment.id, accessCode, "Automated sandbox cleanup");

@@ -73,6 +73,11 @@ export class EnvelopesResource {
     return this.http.post(`${paths.item(accountId, envelopeId)}/signers/${encodeURIComponent(signerId)}/estimate-resend-cost`);
   }
 
+  /** Move the envelope and its documents to a team. Only owners may pass null for workspace visibility. */
+  setTeam(accountId: string, envelopeId: string, teamId: string | null): Promise<DocumentEnvelope> {
+    return this.http.put(`${paths.item(accountId, envelopeId)}/team`, { team_id: teamId });
+  }
+
   /** `GET .../envelopes/{envelopeId}` — document order, signing progress, artifacts and links. */
   get(accountId: string, envelopeId: string): Promise<DocumentEnvelope> {
     return this.http.get(paths.item(accountId, envelopeId));

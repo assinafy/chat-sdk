@@ -71,7 +71,7 @@ export class TemplatesResource {
    *
    * Request sent: `{ signers: [{ role_id, id?, email?, name?, whatsapp_phone_number?, verification_method?,
    * notification_methods?, embedded?, step? }], editor_fields?: [{ field_id, value }],
-   * name?, message?, expires_at?, tags?, max_total_credits? }`. Bind every Signer role; CopyReceiver
+   * name?, message?, expires_at?, tags?, team_id?, max_total_credits? }`. Bind every Signer role; CopyReceiver
    * bindings are optional and Editor roles use only `editor_fields`. Send a
    * signer `id` or `email`; `id` wins when both are supplied. Email reuses an
    * account signer or creates one using `name` and `whatsapp_phone_number`. A
@@ -87,7 +87,7 @@ export class TemplatesResource {
     input: CreateDocumentFromTemplateInput,
     options: { idempotencyKey?: string } = {},
   ): Promise<Document> {
-    const { signers, editor_fields, name, message, expires_at, tags, max_total_credits } = input;
+    const { signers, editor_fields, name, message, expires_at, tags, team_id, max_total_credits } = input;
     return this.http.post<Document>(paths.instantiate(accountId, templateId), {
       signers: signers.map(({ role_id, id, email, name, whatsapp_phone_number, verification_method, notification_methods, embedded, step }) => ({
         role_id,
@@ -108,6 +108,7 @@ export class TemplatesResource {
       message,
       expires_at,
       tags,
+      team_id,
       max_total_credits,
     }, {
       headers: options.idempotencyKey === undefined ? {} : { "Idempotency-Key": options.idempotencyKey },

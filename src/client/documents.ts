@@ -10,10 +10,11 @@
 
 import { withQuery, type HttpClient } from "./http.js";
 import { ConfigurationError } from "./errors.js";
-import { anonymousTransport, csv, pageQuery, toUploadBlob } from "./internal.js";
+import { anonymousTransport, csv, pageQuery, toUploadBlob, workspaceOrSigner } from "./internal.js";
 import type {
   Document,
   Signer,
+  SignerDocument,
   DocumentActivity,
   DocumentArtifactName,
   DocumentStatus,
@@ -27,6 +28,15 @@ import type {
   SendPublicTokenResult,
   UploadDocumentInput,
 } from "./types.js";
+
+interface DocumentReadOptions {
+  expand?: "envelope_id" | "envelope" | Array<"envelope_id" | "envelope">;
+}
+
+/** Signed renders are available to workspace callers only. */
+type RenderOptions =
+  | { artifact?: "certificated"; accessCode?: never }
+  | { accessCode: string; artifact?: never };
 
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
@@ -97,6 +107,11 @@ export class DocumentsResource {
     );
   }
 
+  /** File a document under a team. Only owners may pass null. Envelope documents move together. */
+  setTeam(documentId: string, teamId: string | null): Promise<Document> {
+    return this.http.put(`${paths.item(documentId)}/team`, { team_id: teamId });
+  }
+
   /** Page through every document of {@link list} lazily (50 per request by default). */
   async *iterate(accountId: string, query: ListDocumentsQuery = {}): AsyncIterableIterator<Document> {
     let page = query.page ?? 1;
@@ -111,7 +126,7 @@ export class DocumentsResource {
 
   /**
    * `POST /accounts/{accountId}/documents` — upload a document as
-   * `multipart/form-data` with a single `file` part. Response: the new
+   * `multipart/form-data` with `file` and optional `team_id`. Response: the new
    * {@link Document} (status `uploaded`, then `metadata_processing` →
    * `metadata_ready`).
    *
@@ -128,6 +143,7 @@ export class DocumentsResource {
     const form = new FormData();
     const blob = toUploadBlob(input.body, input.contentType, "application/pdf");
     form.append("file", blob, input.filename);
+    if (input.team_id !== undefined) form.append("team_id", input.team_id);
     // `request` rather than `post`: the body is multipart, so the runtime must
     // generate the boundary and set `content-type` itself.
     const response = await this.http.request<Document>(paths.collection(accountId), {
@@ -137,12 +153,13 @@ export class DocumentsResource {
     return response.data;
   }
 
-  /** `GET /documents/{documentId}` — one document; optionally expand envelope id/name for the workspace. */
-  async get(
-    documentId: string,
-    query: { expand?: "envelope_id" | "envelope" | Array<"envelope_id" | "envelope"> } = {},
-  ): Promise<Document> {
-    return this.http.get<Document>(withQuery(paths.item(documentId), { expand: csv(query.expand) }));
+  /** Read a signer's document with only their assignment items. */
+  get(documentId: string, query: { accessCode: string }): Promise<SignerDocument>;
+  /** Read a workspace document, optionally expanding its envelope ID and name. */
+  get(documentId: string, query?: DocumentReadOptions): Promise<Document>;
+  async get(documentId: string, query: DocumentReadOptions & { accessCode?: string } = {}): Promise<Document | SignerDocument> {
+    const { http, path } = workspaceOrSigner(this.http, paths.item(documentId), query);
+    return http.get(withQuery(path, { expand: csv(query.expand) }));
   }
 
   /**
@@ -176,20 +193,24 @@ export class DocumentsResource {
   /**
    * `GET /documents/{documentId}/download/{artifactName}` — download an
    * artifact: `original`, `certificated`, `certificate-page`, `pades` or `bundle`.
+   * With `options.accessCode` only `original` is available.
    * Returns a `Response` so callers can stream, buffer, or pipe as they like.
    */
-  download(documentId: string, artifactName: DocumentArtifactName): Promise<Response> {
-    return this.http.rawRequest(paths.download(documentId, artifactName));
+  async download(documentId: string, artifactName: DocumentArtifactName, options: { accessCode?: string } = {}): Promise<Response> {
+    const { http, path } = workspaceOrSigner(this.http, paths.download(documentId, artifactName), options);
+    return http.rawRequest(path);
   }
 
   /** `GET /documents/{documentId}/thumbnail` — raw image; `artifact: "certificated"` renders the signed version. */
-  async thumbnail(documentId: string, query: { artifact?: "certificated" } = {}): Promise<Response> {
-    return this.http.rawRequest(withQuery(paths.thumbnail(documentId), { artifact: query.artifact }));
+  async thumbnail(documentId: string, query: RenderOptions = {}): Promise<Response> {
+    const { http, path } = workspaceOrSigner(this.http, paths.thumbnail(documentId), query);
+    return http.rawRequest(withQuery(path, { artifact: query.artifact }));
   }
 
   /** `GET /documents/{documentId}/pages/{pageId}/download` — raw page image; signed rendering requires `artifact: "certificated"`. */
-  async downloadPage(documentId: string, pageId: string, query: { artifact?: "certificated" } = {}): Promise<Response> {
-    return this.http.rawRequest(withQuery(paths.page(documentId, pageId), { artifact: query.artifact }));
+  async downloadPage(documentId: string, pageId: string, query: RenderOptions = {}): Promise<Response> {
+    const { http, path } = workspaceOrSigner(this.http, paths.page(documentId, pageId), query);
+    return http.rawRequest(withQuery(path, { artifact: query.artifact }));
   }
 
   /**

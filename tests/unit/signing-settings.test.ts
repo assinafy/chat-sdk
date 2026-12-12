@@ -162,3 +162,29 @@ it("does not retry certified-copy delivery, settings or webhook mutations", asyn
   ]) await expect(call()).rejects.toMatchObject({ status: 503 });
   expect(calls).toHaveLength(6);
 });
+
+it("reads an empty customer profile and sends only the selected identity fields", async () => {
+  const { client, calls } = fixture(200, { id: null, address: { line1: null } });
+  expect((await client.accounts.getCustomer("a/b")).address.line1).toBeNull();
+  const input = { name: "Example", id: "ignored", address: { line1: "Example", extra: true } };
+  await client.accounts.updateCustomer("a/b", input);
+  await client.accounts.updateCustomer("a/b", { email: "billing@example.test" });
+  expect(calls.map(({ url, init, body }) => [init.method, url.pathname, body])).toEqual([
+    ["GET", "/v1/accounts/a%2Fb/customer", undefined],
+    ["PUT", "/v1/accounts/a%2Fb/customer", { name: "Example", address: { line1: "Example" } }],
+    ["PUT", "/v1/accounts/a%2Fb/customer", { email: "billing@example.test" }],
+  ]);
+});
+
+it("sets the signer's language with only a valid signer code", async () => {
+  const { client, calls } = fixture(200, { language: "pt-BR" });
+  await expect(client.signature.setLanguage(" ", "en")).rejects.toBeInstanceOf(ConfigurationError);
+  expect(await client.signature.setLanguage("code&value", "pt-BR")).toEqual({ language: "pt-BR" });
+  expect(calls).toHaveLength(1);
+  const { url, body, init } = calls[0]!;
+  expect(url.pathname + url.search).toBe("/v1/signers/language?signer-access-code=code%26value");
+  expect(init.method).toBe("PUT");
+  expect(body).toEqual({ language: "pt-BR" });
+  expect(new Headers(init.headers).has("x-api-key")).toBe(false);
+  expect(new Headers(init.headers).has("authorization")).toBe(false);
+});

@@ -44,6 +44,72 @@ export interface RateLimit {
 /** Who signers see as the notification sender for a workspace's documents. */
 export type NotificationSenderType = "User" | "Account" | (string & {});
 
+/** Workspace identity. Before first save even the address fields are null. */
+export interface AccountIdentity {
+  id: string | null;
+  name: string | null;
+  taxpayer_id: string | null;
+  phone_number: string | null;
+  email: string | null;
+  municipal_inscription: string | null;
+  state_inscription: string | null;
+  company: string | null;
+  address: {
+    line1: string | null;
+    line2: string | null;
+    house_number: string | null;
+    neighborhood: string | null;
+    city: string | null;
+    state: string | null;
+    postal_code: string | null;
+  };
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+/** Omit unchanged identity and address fields on subsequent saves. */
+export interface UpdateAccountIdentityInput {
+  name?: string;
+  taxpayer_id?: string;
+  phone_number?: string;
+  email?: string;
+  municipal_inscription?: string;
+  state_inscription?: string;
+  company?: string;
+  address?: Partial<Record<keyof AccountIdentity["address"], string>>;
+}
+
+/** Team members share documents unless visibility is restricted to their senders. */
+export interface Team {
+  id: string;
+  name: string;
+  visibility: "team" | "sender";
+  member_ids: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+/** A team name has at most 64 characters. */
+export interface CreateTeamInput {
+  name: string;
+  visibility?: Team["visibility"];
+}
+
+/** Access flags for existing credentials. No key or token values are returned. */
+export interface TeamCredentialReach {
+  /** Present only in the result of adding members. */
+  user_id?: string;
+  api_key: boolean;
+  oauth_grants: Array<{ id: string; client: string | null; workspace_wide: boolean }>;
+}
+
+/** True grants access to every team. False follows the member's visibility. */
+export interface UpdateTeamCredentialsInput {
+  api_key?: boolean;
+  /** Map of grant ID to workspace-wide access. */
+  oauth_grants?: Record<string, boolean>;
+}
+
 /** A workspace account (organization). */
 export interface Account {
   resource?: string;
@@ -60,7 +126,8 @@ export interface Account {
     DigitalCertificate: boolean;
     VerificationIdDocumentFaceMatchBasic: boolean;
     WhatsappNotification: boolean;
-    VerificationBypass: boolean;
+    /** @deprecated Legacy flag omitted from the published signing feature set. */
+    VerificationBypass?: boolean;
     Embed: boolean;
   };
   created_at: string;
@@ -257,8 +324,12 @@ export interface ResetPasswordInput {
   new_password: string;
 }
 
+/** Supported languages for signing pages and notifications. */
+export type Language = "pt-BR" | "en";
+
 /** Authenticated user profile returned by `GET /users/self`. */
 export interface AuthenticatedUser {
+  language?: Language | null;
   id: string;
   name: string;
   email: string;
@@ -312,6 +383,7 @@ export type NotificationMethod = "Email" | "Whatsapp" | (string & {});
 
 /** A signer profile. */
 export interface Signer {
+  language?: Language | null;
   resource?: string;
   id: string;
   full_name: string;
@@ -336,7 +408,9 @@ export interface Signer {
 export interface NotificationHistoryEntry {
   event?: string;
   status?: "sent" | "delivered" | "opened" | "failed";
-  error_code?: string | null;
+  /** Failure reason when status is failed. */
+  error_code?: "MailboxFull" | "AddressNotFound" | "AddressSuppressed" | "ContentRejected"
+    | "MarkedAsSpam" | "NotOnWhatsapp" | "RecipientRestricted" | "NotSent" | "Unknown" | (string & {}) | null;
   error_message?: string | null;
   sent_at?: string | null;
   failed_at?: string | null;
@@ -557,6 +631,7 @@ export interface Assignment {
 
 /** Document object returned by document and signer-document endpoints. */
 export interface Document {
+  team_id?: string | null;
   resource?: string;
   id: string;
   account_id: string;
@@ -586,6 +661,11 @@ export interface Document {
   pages?: DocumentPage[];
   [key: string]: unknown;
 }
+
+/** Document read with a signer code. The assignment contains only this signer's items. */
+export type SignerDocument = {
+  [K in keyof Document]: K extends "assignment" ? SigningDocument["assignment"] : Document[K];
+};
 
 /** Public document summary returned by unauthenticated public-document endpoints. */
 export interface PublicDocument {
@@ -661,13 +741,12 @@ export interface RenameDocumentInput {
 
 /** Input for uploading a document via multipart/form-data. */
 export interface UploadDocumentInput {
+  /** Omit to file the document in the whole workspace. */
+  team_id?: string;
   filename: string;
   body: Blob | ArrayBuffer | Uint8Array;
   contentType?: string;
-  /**
-   * @deprecated The upload operation takes only `file`; this is ignored. Attach
-   * tags after the upload with `tags.addToDocument`.
-   */
+  /** @deprecated Attach tags after upload with `tags.addToDocument`. */
   tags?: string[];
 }
 
@@ -833,6 +912,7 @@ export interface TemplateEditorFieldInput {
 
 /** Create-document-from-template request. */
 export interface CreateDocumentFromTemplateInput {
+  team_id?: string | null;
   /** Maximum credits to charge; a higher cost refuses creation without charging. */
   max_total_credits?: number;
   signers: TemplateSignerInput[];
@@ -913,11 +993,10 @@ export interface ScheduledSend {
 }
 
 /** Schedule the same assignment body; omitted method defaults to virtual. */
-export type ScheduleAssignmentInput = Omit<CreateAssignmentOptions, "expires_at"> & AssignmentSignerSource & {
+export type ScheduleAssignmentInput = CreateAssignmentOptions & AssignmentSignerSource & {
   send_at: string | number;
   method?: AssignmentMethod;
   entries?: AssignmentEntryInput[];
-  expires_at?: string | number | null;
 };
 
 /** Per-signer assignment configuration. */
@@ -947,11 +1026,12 @@ export interface AssignmentEntryInput {
 
 interface CreateAssignmentOptions {
   /** Maximum credits to charge; 409 CreditCeilingExceeded refuses the whole request. */
-  max_total_credits?: number;
+  max_total_credits?: number | null;
   message?: string;
   /** @deprecated Use `expires_at`; normalized before sending. */
   expiration?: string;
-  expires_at?: string;
+  /** ISO date or date-time, Unix seconds, or null to leave the assignment open. */
+  expires_at?: string | number | null;
   copy_receiver_ids?: string[];
   /** @deprecated Use `copy_receiver_ids`; normalized before sending. */
   copy_receivers?: string[];
@@ -982,19 +1062,11 @@ type AssignmentSignerSource =
       }
   );
 
-/** Create-assignment request with at least one signer and valid collect entries. */
-export type CreateAssignmentInput = CreateAssignmentOptions &
-  AssignmentSignerSource &
-  (
-    | {
-        method: "collect";
-        entries: AssignmentEntryInput[];
-      }
-    | {
-        method: "virtual";
-        entries?: AssignmentEntryInput[];
-      }
-  );
+/** Virtual (default) requires signers. Collect can infer them from the placed fields. */
+export type CreateAssignmentInput = CreateAssignmentOptions & (
+  | (Partial<AssignmentSignerSource> & { method: "collect"; entries: AssignmentEntryInput[] })
+  | (AssignmentSignerSource & { method?: "virtual"; entries?: AssignmentEntryInput[] })
+);
 
 /** Per-signer input accepted by assignment cost estimation (no signer ID needed). */
 export interface EstimateAssignmentSignerInput {
@@ -1316,6 +1388,8 @@ export type OAuthScope =
   | "templates:write"
   | "account:read"
   | "webhooks:write"
+  | "teams:read"
+  | "teams:write"
   | "openid"
   | "profile"
   | "email"
@@ -1575,6 +1649,8 @@ export interface Balance {
 
 /** Workspace usage, unavailable to third-party OAuth applications. */
 export interface AccountUsage {
+  type?: "plan" | "custom_contract";
+  features?: Array<{ id: string; code: string; name: string }>;
   plan: string | null;
   documents_renewal_date: string | null;
   balances: { documents: Balance; credits: Balance };

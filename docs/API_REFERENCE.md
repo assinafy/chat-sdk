@@ -3,7 +3,7 @@
 This is the reference for the public surface of `@assinafy/chat-sdk`.
 The REST contracts follow the official OpenAPI document at
 [`https://api.assinafy.com.br/v1/docs/openapi.json`](https://api.assinafy.com.br/v1/docs/openapi.json)
-and all 148 published operations are indexed in the
+and all 162 published operations are indexed in the
 [API operation index](./API_COVERAGE.md).
 
 The client exposes the API operations plus pagination helpers, deprecated
@@ -223,7 +223,7 @@ code and no longer attach the client's API key or bearer token; read a signer's
 documents with workspace credentials through
 `signature.listDocumentsAsWorkspace`/`searchDocumentsAsWorkspace`.
 `documents.sendPublicToken` requires `{ channel: "email", recipient }`.
-`fields.validate`/`validateMultiple` reject `options.accessCode`.
+See [signer document access](#signer-document-access) for field validation credentials.
 
 ### OAuth
 
@@ -310,13 +310,13 @@ Contract state is independent of document signing. Reads need OAuth
 | <a id="documents-search"></a>`documents.search(accountId, query?)` | `GET /accounts/{accountId}/documents/search` | account | [`SearchDocumentsQuery`](#document-search-query) | [`Page<Document>`](#document-response) |
 | <a id="documents-iterate"></a>`documents.iterate(accountId, query?)` | SDK paginator over document list | account | [`ListDocumentsQuery`](#document-list-query) | `AsyncIterableIterator<Document>`; each item is [`Document`](#document-response) |
 | <a id="documents-upload"></a>`documents.upload(accountId, input)` | `POST /accounts/{accountId}/documents` | account | [`multipart/form-data`](#document-upload-request) | [`Document`](#document-response) |
-| <a id="documents-get"></a>`documents.get(documentId, query?)` | `GET /documents/{documentId}` | account | optional [`expand`](#document-expansions-renders-and-guarded-creation) query | [`Document`](#document-response) |
+| <a id="documents-get"></a>`documents.get(documentId, query?)` | `GET /documents/{documentId}` | account or [signer code](#signer-document-access) | optional [`expand`](#document-expansions-renders-and-guarded-creation) query | [`Document`](#document-response) or [`SignerDocument`](#signer-document-access) |
 | <a id="documents-rename"></a>`documents.rename(documentId, name)` | `PATCH /documents/{documentId}` | account | [`{ name }`](#rename-document-request) | [`Document`](#document-response) |
 | <a id="documents-remove"></a>`documents.remove(documentId, options?)` | `DELETE /documents/{documentId}` | account | optional [`unassignedOnly`](#document-deletion-request) query | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
 | <a id="documents-cancel"></a>`documents.cancel(documentId)` | `PUT /documents/{documentId}/cancel` | account | path/query only | [`Document`](#document-response) |
-| <a id="documents-download"></a>`documents.download(documentId, artifactName)` | `GET /documents/{documentId}/download/{artifactName}` | account | path/query only | native [`Response`](#unwrapped-json-pagination-raw-responses-and-void) |
-| <a id="documents-thumbnail"></a>`documents.thumbnail(documentId, query?)` | `GET /documents/{documentId}/thumbnail` | account | optional [`artifact: "certificated"`](#document-expansions-renders-and-guarded-creation) query | native [`Response`](#unwrapped-json-pagination-raw-responses-and-void) |
-| <a id="documents-download-page"></a>`documents.downloadPage(documentId, pageId, query?)` | `GET /documents/{documentId}/pages/{pageId}/download` | account | optional [`artifact: "certificated"`](#document-expansions-renders-and-guarded-creation) query | native [`Response`](#unwrapped-json-pagination-raw-responses-and-void) |
+| <a id="documents-download"></a>`documents.download(documentId, artifactName, options?)` | `GET /documents/{documentId}/download/{artifactName}` | account or [signer code](#signer-document-access) | optional `accessCode` | native [`Response`](#unwrapped-json-pagination-raw-responses-and-void) |
+| <a id="documents-thumbnail"></a>`documents.thumbnail(documentId, query?)` | `GET /documents/{documentId}/thumbnail` | account or [signer code](#signer-document-access) | optional [`artifact: "certificated"`](#document-expansions-renders-and-guarded-creation) query | native [`Response`](#unwrapped-json-pagination-raw-responses-and-void) |
+| <a id="documents-download-page"></a>`documents.downloadPage(documentId, pageId, query?)` | `GET /documents/{documentId}/pages/{pageId}/download` | account or [signer code](#signer-document-access) | optional [`artifact: "certificated"`](#document-expansions-renders-and-guarded-creation) query | native [`Response`](#unwrapped-json-pagination-raw-responses-and-void) |
 | <a id="documents-activities"></a>`documents.activities(documentId, query?)` | `GET /documents/{documentId}/activities` | account | `{ sort?, page?, perPage? }` | [`DocumentActivity[]`](#document-activity-response) |
 | <a id="documents-activities-page"></a>`documents.activitiesPage(documentId, query?)` | `GET /documents/{documentId}/activities` | account | `{ sort?, page?, perPage? }` | `Page<DocumentActivity>`; same activity payload with pagination |
 | <a id="documents-verify"></a>`documents.verify(signatureHash)` | `GET /documents/{documentSignatureHash}/verify` | public | path/query only | [`DocumentVerificationResult`](#document-verification-response) |
@@ -373,16 +373,16 @@ Document-tag operations take tag **IDs**, not tag names.
 | <a id="fields-get"></a>`fields.get(accountId, fieldId)` | `GET /accounts/{accountId}/fields/{fieldId}` | account | path/query only | [`FieldDefinition`](#field-response) |
 | <a id="fields-update"></a>`fields.update(accountId, fieldId, input)` | `PUT /accounts/{accountId}/fields/{fieldId}` | account | [`UpdateFieldInput`](#update-field-request) | [`FieldDefinition`](#field-response) |
 | <a id="fields-remove"></a>`fields.remove(accountId, fieldId)` | `DELETE /accounts/{accountId}/fields/{fieldId}` | account | path/query only | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
-| <a id="fields-validate"></a>`fields.validate(accountId, fieldId, value, options?)` | `POST /accounts/{accountId}/fields/{fieldId}/validate` | account only; `options.accessCode` rejects | [`{ value }`](#validate-field-request) | [`FieldValidationResult`](#field-validation-response) |
-| <a id="fields-validate-multiple"></a>`fields.validateMultiple(accountId, entries, options?)` | `POST /accounts/{accountId}/fields/validate-multiple` | account only; `options.accessCode` rejects | [`ValidateFieldEntry[]`](#validate-multiple-fields-request) | [`FieldValidationResult[]`](#field-validation-response) |
+| <a id="fields-validate"></a>`fields.validate(accountId, fieldId, value, options?)` | `POST /accounts/{accountId}/fields/{fieldId}/validate` | account or [signer code](#signer-document-access) | [`{ value }`](#validate-field-request) | [`FieldValidationResult`](#field-validation-response) |
+| <a id="fields-validate-multiple"></a>`fields.validateMultiple(accountId, entries, options?)` | `POST /accounts/{accountId}/fields/validate-multiple` | account or [signer code](#signer-document-access) | [`ValidateFieldEntry[]`](#validate-multiple-fields-request) | [`FieldValidationResult[]`](#field-validation-response) |
 | <a id="fields-list-types"></a>`fields.listTypes()` | `GET /field-types` | account | path/query only | [`FieldType[]`](#field-type-response) |
 
 ### Signer-facing signature flow
 
 All signer-code examples use a placeholder. Treat the real value as a secret.
 
-Every method that takes `accessCode` rejects a missing or blank code with
-`ConfigurationError` before sending anything, and sends the code as the only
+Methods requiring `accessCode` reject a missing or blank code with
+`ConfigurationError` before sending anything, and send the code as the only
 credential: the client's API key or bearer token is never attached to these
 requests. To read a signer's documents with the workspace's own credentials,
 use the separate `listDocumentsAsWorkspace` and `searchDocumentsAsWorkspace`
@@ -408,7 +408,7 @@ methods.
 | <a id="signature-decline"></a>`signature.decline(documentId, assignmentId, accessCode, declineReason)` | `PUT /documents/{documentId}/assignments/{assignmentId}/reject` | signer code | [`{ decline_reason }`](#decline-request) | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
 | <a id="signature-sign-multiple"></a>`signature.signMultiple(accessCode, documentIds)` | `PUT /signers/documents/sign-multiple` | signer code | [`{ document_ids }`](#multiple-document-action-requests) | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
 | <a id="signature-decline-multiple"></a>`signature.declineMultiple(accessCode, documentIds, declineReason)` | `PUT /signers/documents/decline-multiple` | signer code | [`{ document_ids, decline_reason }`](#multiple-document-action-requests) | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
-| <a id="signature-download-document"></a>`signature.downloadDocument(signerId, documentId, artifactName, accessCode?)` | `GET /signers/{signerId}/documents/{documentId}/download/{artifactName}` | public | path only; deprecated `accessCode` is ignored | native [`Response`](#unwrapped-json-pagination-raw-responses-and-void) |
+| <a id="signature-download-document"></a>`signature.downloadDocument(signerId, documentId, artifactName, accessCode?)` | `GET /signers/{signerId}/documents/{documentId}/download/{artifactName}` | signer code | [original download](#signer-document-access) | native [`Response`](#unwrapped-json-pagination-raw-responses-and-void) |
 
 ### Webhooks
 
@@ -813,6 +813,7 @@ unwrapped response:
 
 ```json
 {
+  "language": "pt-BR",
   "id": "usr_01J00000000000000000000000",
   "name": "Example Signer",
   "email": "owner@example.test",
@@ -872,6 +873,8 @@ These personal settings are unavailable to third-party OAuth applications (`403`
     "templates:write",
     "account:read",
     "webhooks:write",
+    "teams:read",
+    "teams:write",
     "openid",
     "profile",
     "email"
@@ -904,6 +907,8 @@ OpenAPI document.
     "templates:write",
     "account:read",
     "webhooks:write",
+    "teams:read",
+    "teams:write",
     "openid",
     "profile",
     "email",
@@ -926,6 +931,8 @@ OpenAPI document.
 | `templates:read` | Read templates |
 | `templates:write` | Create and change templates |
 | `account:read` | Read the workspace's name and settings |
+| `teams:read` | List workspace teams |
+| `teams:write` | Manage teams, membership and bulk moves as an owner |
 | `webhooks:write` | Configure and deactivate the workspace webhook subscription |
 | `openid` | Receive an `id_token` identifying the user |
 | `profile` | Read the user's name |
@@ -1207,6 +1214,7 @@ ignored; change the signer profile through workspace `signers.update`.
 
 ```json
 {
+  "language": null,
   "resource": "signer",
   "id": "sig_01J00000000000000000000000",
   "full_name": "Example Signer",
@@ -1240,7 +1248,10 @@ ignored; change the signer profile through workspace `signers.update`.
 Assignment-facing signer fields such as `completed` and
 `notification_history` may be `null`. Each history entry contains `event`, a
 `sent`/`delivered`/`opened`/`failed` status, nullable error details, and nullable sent/failed
-timestamps as shown above.
+timestamps as shown above. A failed delivery can report `MailboxFull`,
+`AddressNotFound`, `AddressSuppressed`, `ContentRejected`, `MarkedAsSpam`,
+`NotOnWhatsapp`, `RecipientRestricted`, `NotSent` or `Unknown`. Branch on
+`error_code` and display the localized `error_message` to the operator.
 
 #### Signer self response
 
@@ -1336,6 +1347,7 @@ Wire representation:
 Content-Type: multipart/form-data; boundary=generated-by-runtime
 
 file: binary document bytes; filename="contract.pdf"; Content-Type=application/pdf
+team_id: team1
 ```
 
 SDK input:
@@ -1346,12 +1358,13 @@ import { readFile } from "node:fs/promises";
 await client.documents.upload(accountId, {
   filename: "contract.pdf",
   body: await readFile("contract.pdf"),
+  team_id: "team1",
   contentType: "application/pdf",
 });
 ```
 
-Only the `file` part is sent; the deprecated `tags` input is ignored — attach
-tags after the upload with `tags.addToDocument`. Files larger than 25 MB are
+The optional `team_id` text part restricts access at upload. The deprecated
+`tags` input is ignored. Attach tags with `tags.addToDocument`. Files larger than 25 MB are
 rejected before transport; the API enforces the 2,000-page limit.
 
 #### Rename document request
@@ -1395,6 +1408,7 @@ signing URL objects; envelope fields appear only when requested through `expand`
 
 ```json
 {
+  "team_id": "team1",
   "resource": "document",
   "id": "doc_01J00000000000000000000000",
   "account_id": "acc_01J00000000000000000000000",
@@ -1851,6 +1865,7 @@ properties.
     }
   ],
   "name": "NDA - Example Signer.pdf",
+  "team_id": "team1",
   "message": "Please review and sign.",
   "expires_at": "2026-09-20T23:59:59Z",
   "tags": ["Legal"],
@@ -2296,9 +2311,13 @@ Collect assignment with a positioned field:
 
 SDK-only input aliases `signerIds`, `signer_ids`, `expiration`, and the deprecated
 `copy_receivers` are normalized to `signers: [{ id }]`, `expires_at`, and
-`copy_receiver_ids` before the request is sent. Creation requires at least one
-signer from one of these sources. A `collect` assignment also requires at least
-one `entries` item; invalid inputs are rejected before transport. Each
+`copy_receiver_ids` before the request is sent. A virtual assignment requires a signer and defaults to
+`virtual` if the method is omitted. For `collect`, the SDK requires at least
+one placed field. You can omit `signers` and use the signer IDs on the fields.
+Any explicitly listed signer must own a field. Creation accepts an ISO date
+or date-time or Unix seconds for `expires_at`. An omitted value, null, zero or
+empty text means no expiration. A null credit ceiling leaves spending uncapped.
+Each
 `copy_receiver_ids` value is the ID of an existing signer record.
 The zero credit ceiling permits only a zero-credit assignment; estimate before
 setting a ceiling for paid verification or notification methods.
@@ -2311,7 +2330,7 @@ service limits them to five per signer and may restrict them by plan.
 `DigitalCertificate` signers require `method: "virtual"`. Their Web PKI flow
 completes a virtual signing item, while the ordinary signing endpoint refuses
 certificate signers, so a `collect` assignment cannot be completed. Creation
-and cost estimation reject any other or omitted method before transport with a
+and cost estimation reject a non-virtual method before transport with a
 `ConfigurationError` whose stable `code` is
 `DIGITAL_CERTIFICATE_REQUIRES_VIRTUAL`. A template with placed signer fields is
 also a collect assignment and must not bind a `DigitalCertificate` signer.
@@ -2670,6 +2689,35 @@ Request body:
 Only these three fields are sent; the deprecated `type` and `is_required`
 inputs are ignored.
 
+#### Signer document access
+
+Pass `{ accessCode }` in the options below to use only the signer credential.
+The SDK sends it as `signer-access-code` in the query and omits the workspace
+headers. A blank code or an explicit `{ accessCode: undefined }` rejects
+before a request. Omit the option for workspace access.
+
+```ts
+const options = { accessCode };
+const doc = await client.documents.get(documentId, options);
+const original = await client.documents.download(documentId, "original", options);
+const thumbnail = await client.documents.thumbnail(documentId, options);
+const image = await client.documents.downloadPage(documentId, pageId, options);
+const single = await client.fields.validate(accountId, fieldId, value, options);
+const batch = await client.fields.validateMultiple(accountId, [{ field_id: fieldId, value }], options);
+```
+
+`SignerDocument` has the [document response](#document-response) shape
+with only the signer's own assignment items. The assignment omits `signers`,
+`signing_urls`, `copy_receivers` and `summary`. Envelope expansion is for
+workspace reads. Downloads return raw responses. A signer may download only
+the original PDF through either download route. Other artifacts return 403.
+Signed page and thumbnail renders are workspace-only. Signer codes return 404 for those renders.
+Certified copies go to the original notification channel.
+
+`signature.downloadDocument(signerId, documentId, "original", accessCode)`
+uses the same signer query and sends no body. A legacy link without a code
+returns a 302 that surfaces as `ApiError`. The SDK does not follow it.
+
 #### Validate field request
 
 ```json
@@ -2679,8 +2727,7 @@ inputs are ignored.
 ```
 
 `value` is deliberately typed `unknown`: its representation depends on the
-field type. Validation uses the workspace's credentials only; passing
-`options.accessCode` rejects with `ConfigurationError`.
+field type. Both validation methods take optional [signer credentials](#signer-document-access).
 
 #### Validate multiple fields request
 
@@ -3539,10 +3586,10 @@ methods.
 | `rename_document` | `{ documentId, name }` | [`Document`](#document-response) |
 | `search_documents` | `{ accountId?, search?, status?, page?, perPage? }` | [`Page<Document>`](#document-response) |
 | `list_document_statuses` | `{}` | [`DocumentStatus[]`](#document-status-response) |
-| `create_assignment` | `{ documentId, method, signers / signer_ids / signerIds, entries?, message?, expires_at?, copy_receiver_ids? / copy_receivers? (deprecated), reminder? }`; one nonempty signer source is required, and collect requires nonempty `entries` | [`Assignment`](#assignment-response) |
+| `create_assignment` | `{ documentId, method, signers / signer_ids / signerIds, entries?, message?, expires_at?, copy_receiver_ids? / copy_receivers? (deprecated), reminder?, max_total_credits? }`. Virtual requires a signer source. Collect can infer signers from fields | [`Assignment`](#assignment-response) |
 | `estimate_assignment_cost` | `{ documentId, method?, signers?, signer_ids?, entries? }` | [`CostEstimate`](#cost-estimate-response) |
 | `list_templates` | `{ accountId?, search?, page?, perPage? }` | [`Page<Template>`](#template-response) |
-| `instantiate_template` | `{ accountId?, templateId, name?, message?, signers, tags?, editor_fields?, expires_at? }` | [`Document`](#document-response) |
+| `instantiate_template` | `{ accountId?, templateId, name?, message?, signers, tags?, team_id?, editor_fields?, expires_at?, max_total_credits? }` | [`Document`](#document-response) |
 | `list_tags` | `{ accountId?, search? }` | [`Page<Tag>`](#tag-response) |
 | `create_tag` | `{ accountId?, name, color? }` | [`Tag`](#tag-response) |
 | `tag_document` | `{ accountId?, documentId, tagIds }` | [`Tag[]`](#tag-response) |
@@ -3841,6 +3888,7 @@ shape, reflecting the operation's resulting names, ordering and membership:
 
 ```json
 {
+  "team_id": null,
   "resource": "envelope",
   "id": "envelope1",
   "name": "Service agreement",
@@ -4113,18 +4161,22 @@ finish, then remove the envelope only when every document is closed.
   "DigitalCertificate": true,
   "VerificationIdDocumentFaceMatchBasic": true,
   "WhatsappNotification": true,
-  "VerificationBypass": false,
   "Embed": true
 }
 ```
 
-`accounts.getUsage` returns plan name, renewal date and remaining balances, with
-no prices or payment details. Null balances/limits mean unlimited; a null renewal
+The legacy `VerificationBypass` flag can also appear. Use the four documented
+features above to choose signing options.
+
+`accounts.getUsage` returns plan name, type (`plan` or `custom_contract`),
+features, renewal date and remaining balances. Null balances/limits mean unlimited; a null renewal
 date means no established cycle. Third-party OAuth applications receive 403.
 
 ```json
 {
   "plan": "Pro",
+  "type": "plan",
+  "features": [{ "id": "feature1", "code": "Embed", "name": "Embedded signing" }],
   "documents_renewal_date": "2026-12-01",
   "balances": {
     "documents": { "balance": 100, "limit": 100, "spent": 0 },
@@ -4365,8 +4417,7 @@ false values are preserved. Template creation accepts a fourth options argument
 key belongs to that template; an envelope key belongs to its workspace. Reusing
 a key returns the original resource, regardless of the changed request body;
 a deleted template document returns 404 and a failed template document remains
-bound. Deleting an envelope removes its former idempotency result; use a fresh
-key for every new envelope.
+bound. Deleting an envelope removes its former idempotency result.
 Use a fresh key for each intentionally new creation. Mutations still never retry automatically. See the
 [envelope idempotency rules](#envelopes) before deciding to retry a keyed creation.
 
@@ -4533,7 +4584,7 @@ The order matches the document assignment. Before assignment, the result is `[]`
 [{
   "signer_id": "signer1",
   "notification_history": [{
-    "event": "invitation", "status": "sent",
+    "event": "signature_request", "status": "delivered",
     "error_code": null, "error_message": null,
     "sent_at": "2030-01-01T12:00:00Z", "failed_at": null,
     "delivered_at": "2030-01-01T12:00:03Z", "opened_at": null
@@ -4593,3 +4644,221 @@ OAuth issuer identifiers must match exactly in discovery and callbacks, includin
 any trailing slash. Store the discovered issuer unchanged with each authorization
 attempt and pass it to `readAuthorizationCallback`; URL normalization is not an
 issuer identity check.
+
+
+## Teams, workspace identity and signer language
+
+| SDK method | HTTP operation | Auth | Request | Unwrapped SDK response |
+| --- | --- | --- | --- | --- |
+| <a id="accounts-get-customer"></a>`accounts.getCustomer(accountId)` | `GET /accounts/{accountId}/customer` | Bearer / API key (owner only, no OAuth) | [`No body`](#workspace-identity) | [`AccountIdentity`](#workspace-identity) |
+| <a id="accounts-update-customer"></a>`accounts.updateCustomer(accountId, input)` | `PUT /accounts/{accountId}/customer` | Bearer / API key (owner only, no OAuth) | [`UpdateAccountIdentityInput`](#workspace-identity) | [`AccountIdentity`](#workspace-identity) |
+| <a id="signature-set-language"></a>`signature.setLanguage(accessCode, language)` | `PUT /signers/language` | Signer access code | [`Language`](#signer-language) | [`Saved language`](#signer-language) |
+| <a id="teams-list"></a>`teams.list(accountId)` | `GET /accounts/{accountId}/teams` | Bearer / API key | [`No body`](#team-records) | [`Team[]`](#team-records) |
+| <a id="teams-create"></a>`teams.create(accountId, input)` | `POST /accounts/{accountId}/teams` | Bearer / API key | [`CreateTeamInput`](#team-records) | [`Team`](#team-records) |
+| <a id="teams-update"></a>`teams.update(accountId, teamId, input)` | `PUT /accounts/{accountId}/teams/{teamId}` | Bearer / API key | [`Partial<CreateTeamInput>`](#team-records) | [`Team`](#team-records) |
+| <a id="teams-remove"></a>`teams.remove(accountId, teamId, destinationTeamId?)` | `DELETE /accounts/{accountId}/teams/{teamId}` | Bearer / API key | [`Optional team_id query`](#moving-and-deleting-teams) | [`Deletion flag`](#moving-and-deleting-teams) |
+| <a id="teams-move"></a>`teams.move(accountId, teamId, destinationTeamId)` | `PUT /accounts/{accountId}/teams/{teamId}/move` | Bearer / API key | [`Destination`](#moving-and-deleting-teams) | [`Moved counts`](#moving-and-deleting-teams) |
+| <a id="teams-add-members"></a>`teams.addMembers(accountId, teamId, userIds)` | `POST /accounts/{accountId}/teams/{teamId}/members` | Bearer / API key | [`Member IDs`](#team-membership) | [`Team and credentials`](#team-membership) |
+| <a id="teams-remove-member"></a>`teams.removeMember(accountId, teamId, userId)` | `DELETE /accounts/{accountId}/teams/{teamId}/members/{userId}` | Bearer / API key | [`No body`](#team-records) | [`Team`](#team-records) |
+| <a id="teams-get-member-credentials"></a>`teams.getMemberCredentials(accountId, userId)` | `GET /accounts/{accountId}/members/{userId}/credentials` | Bearer / API key (owner only, no OAuth) | [`No body`](#member-permissions) | [`TeamCredentialReach`](#member-permissions) |
+| <a id="teams-update-member-credentials"></a>`teams.updateMemberCredentials(accountId, userId, input)` | `PUT /accounts/{accountId}/members/{userId}/credentials` | Bearer / API key (owner only, no OAuth) | [`UpdateTeamCredentialsInput`](#member-permissions) | [`TeamCredentialReach`](#member-permissions) |
+| <a id="documents-set-team"></a>`documents.setTeam(documentId, teamId)` | `PUT /documents/{documentId}/team` | Bearer / API key | [`Destination`](#filing-documents-and-envelopes) | [`Document`](#document-response) |
+| <a id="envelopes-set-team"></a>`envelopes.setTeam(accountId, envelopeId, teamId)` | `PUT /accounts/{accountId}/envelopes/{envelopeId}/team` | Bearer / API key | [`Destination`](#filing-documents-and-envelopes) | [`DocumentEnvelope`](#envelope-response) |
+
+### Workspace identity
+
+The workspace owner can read or save the billing identity using an API key
+or a signed-in user token. OAuth apps receive 403. Before the first save, every
+value is null, including each field inside the address object.
+
+First save with `accounts.updateCustomer(accountId, input)`
+
+```json
+{
+  "name": "Example",
+  "taxpayer_id": "12345678000195",
+  "phone_number": "11999999999",
+  "email": "billing@example.test",
+  "municipal_inscription": "123456",
+  "state_inscription": "ISENTO",
+  "company": "Example Ltda",
+  "address": {
+    "line1": "Example Street",
+    "line2": "Suite 2",
+    "house_number": "100",
+    "neighborhood": "Centro",
+    "city": "São Paulo",
+    "state": "SP",
+    "postal_code": "01310000"
+  }
+}
+```
+
+The first save requires name, taxpayer ID (CPF or CNPJ), phone number, email,
+and an address with `line1`, `house_number`, `neighborhood` and `postal_code`.
+Later saves can send just the changes, such as `{"address":{"line2":"Suite 3"}}`.
+Both methods return the complete identity.
+
+```json
+{
+  "id": "customer1",
+  "name": "Example",
+  "taxpayer_id": "12345678000195",
+  "phone_number": "11999999999",
+  "email": "billing@example.test",
+  "municipal_inscription": "123456",
+  "state_inscription": "ISENTO",
+  "company": "Example Ltda",
+  "address": {
+    "line1": "Example Street",
+    "line2": "Suite 2",
+    "house_number": "100",
+    "neighborhood": "Centro",
+    "city": "São Paulo",
+    "state": "SP",
+    "postal_code": "01310000"
+  },
+  "created_at": "2026-12-10T12:00:00Z",
+  "updated_at": "2026-12-10T12:00:00Z"
+}
+```
+
+### Signer language
+
+`signature.setLanguage(accessCode, "en")` sends the signer code in the
+`signer-access-code` query parameter. It works before verification. The
+choice applies to the signing page, messages and subsequent requests for
+this signer in the same workspace. Both the PUT body and the response data
+have this shape, with `"en"` or `"pt-BR"` as the language.
+
+```json
+{ "language": "en" }
+```
+
+### Team records
+
+Use `teams:read` for listing and `teams:write` for owner operations on
+teams and membership. Creation requires a name of up to 64 characters.
+The default visibility is `team`. A partial update may send either property.
+
+```json
+{ "name": "Legal", "visibility": "sender" }
+```
+
+Create, update and remove-member return a single team. List returns an
+array of these records ordered by name, without pagination.
+
+```json
+{
+  "id": "team1",
+  "name": "Legal",
+  "visibility": "sender",
+  "member_ids": ["user1"],
+  "created_at": "2026-12-10T12:00:00Z",
+  "updated_at": "2026-12-10T12:05:00Z"
+}
+```
+
+Owners see all records. With `team`, members see the team's documents and
+envelopes. With `sender`, each sender sees their own. Restricted records are
+absent from lists and return 404 on direct reads. A plan without Teams
+returns 403 for creation, changes, adding members or filing under a team.
+Existing visibility restrictions continue to apply.
+
+### Team membership
+
+`teams.addMembers(accountId, teamId, ["user1"])` uses workspace member IDs.
+
+```json
+{ "user_ids": ["user1"] }
+```
+
+The response includes the team and each added member's access settings.
+OAuth applications receive an empty `credentials` array.
+
+```json
+{
+  "team": {
+    "id": "team1",
+    "name": "Legal",
+    "visibility": "sender",
+    "member_ids": ["user1"],
+    "created_at": "2026-12-10T12:00:00Z",
+    "updated_at": "2026-12-10T12:05:00Z"
+  },
+  "credentials": [
+    {
+      "user_id": "user1",
+      "api_key": false,
+      "oauth_grants": [{ "id": "grant1", "client": "Example", "workspace_wide": false }]
+    }
+  ]
+}
+```
+
+Remove a member by user ID in the path. The returned [team](#team-records)
+omits that ID from `member_ids`.
+
+### Member permissions
+
+Only owners outside OAuth can read and update these settings. Send the
+flags to change. Each boolean controls an existing credential. True grants
+visibility across all teams and requires the Teams feature. False follows
+the member's own visibility. Rotating a key preserves its setting.
+
+```json
+{ "api_key": false, "oauth_grants": { "grant1": false } }
+```
+
+Read and update return the flags and active grants. The client name may be
+null. Only the add-members response includes `user_id`.
+
+```json
+{
+  "api_key": false,
+  "oauth_grants": [{ "id": "grant1", "client": "Example", "workspace_wide": false }]
+}
+```
+
+### Filing documents and envelopes
+
+Pass `team_id` at upload or template instantiation to restrict visibility
+from creation. Omitting it makes the new document visible workspace-wide.
+Use `documents.setTeam(documentId, "team1")` or
+`envelopes.setTeam(accountId, envelopeId, "team1")` to move existing work.
+
+```json
+{ "team_id": "team1" }
+```
+
+The response is the updated [document](#document-response) or
+[envelope](#envelope-response). An envelope and its documents move together.
+A sender can move their own work into a team they belong to. For an envelope,
+they must have sent every document it has held, including removed ones.
+Owners can also send `{"team_id":null}` to restore workspace-wide visibility.
+
+### Moving and deleting teams
+
+`teams.move(accountId, teamId, "team2")` moves all documents and envelopes
+without changing scheduled sends. Use null to make them visible to the
+entire workspace. The PUT body requires the destination property.
+
+```json
+{ "team_id": "team2" }
+```
+
+The response counts the moved records.
+
+```json
+{ "documents": 3, "envelopes": 1 }
+```
+
+`teams.remove(accountId, teamId)` sends DELETE with no body and refuses
+a populated team with 409. Passing `"team2"` as the third argument sends
+`?team_id=team2` to move the contents first. Passing `""` explicitly sends
+`?team_id=` and makes the contents visible to the entire workspace.
+A successful deletion returns the following object.
+
+```json
+{ "deleted": true }
+```

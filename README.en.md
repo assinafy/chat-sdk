@@ -7,7 +7,7 @@
 [![npm version](https://img.shields.io/npm/v/@assinafy/chat-sdk.svg)](https://www.npmjs.com/package/@assinafy/chat-sdk)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A hand-written TypeScript SDK with zero runtime dependencies for all 148
+A hand-written TypeScript SDK with zero runtime dependencies for all 162
 published Assinafy v1 operations, OAuth 2.1, signing workflows, chat, cards,
 and LLM tools.
 
@@ -89,9 +89,15 @@ if (!estimate.has_sufficient_resources) {
 }
 const assignment = await client.assignments.create(document.id, {
   method: "virtual",
+  max_total_credits: estimate.total_credits,
   signers: [{ id: signer.id, verification_method: "Email", notification_methods: ["Email"] }],
 });
 ```
+
+For `collect`, place at least one field in `entries`. The API can infer signers
+from those fields. Include `signers` to configure channels, steps or capacities.
+Before verification, call `signature.setLanguage(accessCode, "en")` or use
+`"pt-BR"` for the signing page and subsequent messages.
 
 When enabled by the plan, automatic reminders accept `daily` or `weekly` on assignments and envelopes.
 The signer can stop them with `signature.stopReminders(accessCode)`.
@@ -123,7 +129,9 @@ await client.assignments.reviewSignerIdentity(documentId, assignmentId, signerId
 Evidence is `no-store`, disappears after the decision, and must not reach LLM
 tools. Rejection cancels the document and notifies participants.
 
-The signer uses the access code delivered out of band:
+Pass [`{ accessCode }`](docs/API_REFERENCE.md#signer-document-access) for
+signer document reads, original downloads and field validation. The signer
+uses the access code delivered out of band.
 
 ```ts
 const self = await client.signature.self(accessCode);
@@ -191,6 +199,17 @@ Production applications need user-bound, expiring, single-use attempts;
 encrypted durable tokens; a distributed refresh lock; CSRF protection; safe
 HTML; minimal scopes; and `id_token` validation. See
 [`examples/oauth-connect.ts`](examples/oauth-connect.ts).
+
+## Teams and workspace identity
+
+List teams with `teams.list(accountId)`. Pass `team_id` to `documents.upload`
+or `templates.instantiate` to restrict access from creation. Move existing
+work with `documents.setTeam` or `envelopes.setTeam`. Everyone in the
+workspace can see unfiled documents. Owners manage members and permissions
+through `client.teams`. OAuth uses `teams:read` and `teams:write`.
+Only owners outside OAuth can manage member credential access or use
+`accounts.getCustomer` and `accounts.updateCustomer` for workspace identity.
+See [requests and responses](docs/API_REFERENCE.md#teams-workspace-identity-and-signer-language).
 
 ## Webhooks, contracts, envelopes, and embedded signing
 

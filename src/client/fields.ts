@@ -3,13 +3,13 @@
  *
  * Field definitions describe signer-entered values used by collect
  * assignments. The validation endpoints check values against a definition
- * with the workspace's credentials (API key or bearer token).
+ * using workspace credentials or a signer access code.
  *
  * @see https://api.assinafy.com.br/v1/docs
  */
 
 import { withQuery, type HttpClient } from "./http.js";
-import { ConfigurationError } from "./errors.js";
+import { workspaceOrSigner } from "./internal.js";
 import type {
   CreateFieldInput,
   FieldDefinition,
@@ -81,59 +81,38 @@ export class FieldsResource {
 
   /**
    * `POST /accounts/{accountId}/fields/{fieldId}/validate` — validate one
-   * value with the workspace's credentials. Request: `{ value }`. Response:
+   * value. Request: `{ value }`. Response:
    * `{ type, success, error_message }`.
    *
-   * The operation does not accept a signer access code: passing
-   * `options.accessCode` rejects with {@link ConfigurationError} instead of
-   * silently validating with the workspace's credentials.
+   * Pass `options.accessCode` to validate as the signer without workspace credentials.
    */
   async validate(
     accountId: string,
     fieldId: string,
     value: unknown,
-    options: WorkspaceOnlyOptions = {},
+    options: { accessCode?: string } = {},
   ): Promise<FieldValidationResult> {
-    rejectAccessCode(options);
-    return this.http.post<FieldValidationResult>(paths.validate(accountId, fieldId), { value });
+    const { http, path } = workspaceOrSigner(this.http, paths.validate(accountId, fieldId), options);
+    return http.post(path, { value });
   }
 
   /**
    * `POST /accounts/{accountId}/fields/validate-multiple` — validate several
-   * values with the workspace's credentials. Request: `[{ field_id, value }]`.
-   * Response: `[{ field_id, type, success, error_message }]`. Rejects
+   * values. Request: `[{ field_id, value }]`.
+   * Response: `[{ field_id, type, success, error_message }]`. Accepts
    * `options.accessCode` like {@link validate}.
    */
   async validateMultiple(
     accountId: string,
     entries: ValidateFieldEntry[],
-    options: WorkspaceOnlyOptions = {},
+    options: { accessCode?: string } = {},
   ): Promise<FieldValidationResult[]> {
-    rejectAccessCode(options);
-    return this.http.post<FieldValidationResult[]>(
-      paths.validateMultiple(accountId), entries.map(({ field_id, value }) => ({ field_id, value })),
-    );
+    const { http, path } = workspaceOrSigner(this.http, paths.validateMultiple(accountId), options);
+    return http.post(path, entries.map(({ field_id, value }) => ({ field_id, value })));
   }
 
   /** `GET /field-types` — supported field types: `[{ type, name }]`. */
   listTypes(): Promise<FieldType[]> {
     return this.http.get<FieldType[]>(paths.types());
-  }
-}
-
-/** Options of the field validation methods. */
-interface WorkspaceOnlyOptions {
-  /**
-   * @deprecated Field validation authenticates with the workspace's
-   * credentials only; a signer access code is rejected.
-   */
-  accessCode?: string;
-}
-
-function rejectAccessCode(options: WorkspaceOnlyOptions): void {
-  if (options.accessCode !== undefined) {
-    throw new ConfigurationError(
-      "Field validation uses the workspace's credentials and does not accept a signer access code",
-    );
   }
 }

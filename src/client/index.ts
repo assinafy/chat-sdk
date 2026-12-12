@@ -33,6 +33,7 @@ import { HttpClient, type AuthStrategy, type HttpClientOptions } from "./http.js
 import { OAuthResource } from "./oauth.js";
 import { SignatureResource } from "./signature.js";
 import { SignersResource } from "./signers.js";
+import { TeamsResource } from "./teams.js";
 import { TagsResource } from "./tags.js";
 import { TemplatesResource } from "./templates.js";
 import { UsersResource } from "./users.js";
@@ -59,6 +60,7 @@ export {
 export { SignersResource } from "./signers.js";
 export { DocumentsResource } from "./documents.js";
 export { FieldsResource } from "./fields.js";
+export { TeamsResource } from "./teams.js";
 export { TagsResource, type DeleteTagResult, type DetachTagResult } from "./tags.js";
 export { TemplatesResource, type ListTemplatesQuery } from "./templates.js";
 export { AssignmentsResource } from "./assignments.js";
@@ -123,6 +125,7 @@ export class AssinafyClient {
   readonly envelopes: EnvelopesResource;
   readonly embedded: EmbeddedResource;
   readonly fields: FieldsResource;
+  readonly teams: TeamsResource;
   readonly tags: TagsResource;
   readonly templates: TemplatesResource;
   readonly assignments: AssignmentsResource;
@@ -150,6 +153,7 @@ export class AssinafyClient {
     this.envelopes = new EnvelopesResource(this.http);
     this.embedded = new EmbeddedResource(this.http);
     this.fields = new FieldsResource(this.http);
+    this.teams = new TeamsResource(this.http);
     this.tags = new TagsResource(this.http);
     this.templates = new TemplatesResource(this.http);
     this.assignments = new AssignmentsResource(this.http);

@@ -81,6 +81,7 @@ export interface EnvelopeDocument {
 
 /** Documents sent together; every document keeps its own assignment and status. */
 export interface DocumentEnvelope {
+  team_id?: string | null;
   resource?: string;
   id: string;
   name: string;

@@ -1,6 +1,6 @@
 # Assinafy v1 API operation index
 
-This index lists the 148 published Assinafy v1 operations, their SDK methods, request and
+This index lists the 162 published Assinafy v1 operations, their SDK methods, request and
 response documentation, and authentication mode. Paths include the `/v1`
 prefix; SDK resource methods use a `baseUrl` that already contains it.
 
@@ -24,7 +24,7 @@ Authentication labels:
 
 | API group | Operations |
 | --- | ---: |
-| Accounts | 13 |
+| Accounts | 15 |
 | Assignments | 16 |
 | Authentication | 4 |
 | Contracts | 6 |
@@ -34,12 +34,13 @@ Authentication labels:
 | Fields | 8 |
 | OAuth | 4 |
 | Signers | 5 |
-| Signing | 25 |
+| Signing | 26 |
 | Tags | 4 |
+| Teams | 11 |
 | Templates | 1 |
 | Users | 6 |
 | Webhooks | 15 |
-| **Total** | **148** |
+| **Total** | **162** |
 
 ## Operations
 
@@ -57,6 +58,8 @@ Authentication labels:
 | GET | `/v1/accounts` | `client.accounts.list` | [Request](API_REFERENCE.md#accounts-list) | [Unwrapped response](API_REFERENCE.md#accounts-list) | Bearer / API key |
 | POST | `/v1/accounts` | `client.accounts.create` | [Request](API_REFERENCE.md#accounts-create) | [Unwrapped response](API_REFERENCE.md#accounts-create) | Bearer / API key |
 | GET | `/v1/accounts/{accountId}/stats` | `client.accounts.getStats` | [Request](API_REFERENCE.md#accounts-get-stats) | [Unwrapped response](API_REFERENCE.md#accounts-get-stats) | Bearer / API key |
+| GET | `/v1/accounts/{accountId}/customer` | `client.accounts.getCustomer` | [Request](API_REFERENCE.md#accounts-get-customer) | [Unwrapped response](API_REFERENCE.md#workspace-identity) | Bearer / API key (owner only, no OAuth) |
+| PUT | `/v1/accounts/{accountId}/customer` | `client.accounts.updateCustomer` | [Request](API_REFERENCE.md#accounts-update-customer) | [Unwrapped response](API_REFERENCE.md#workspace-identity) | Bearer / API key (owner only, no OAuth) |
 
 ### Assignments
 
@@ -102,18 +105,18 @@ Authentication labels:
 | POST | `/v1/accounts/{accountId}/documents` | `client.documents.upload` | [Request](API_REFERENCE.md#documents-upload) | [Unwrapped response](API_REFERENCE.md#documents-upload) | Bearer / API key |
 | GET | `/v1/accounts/{accountId}/documents/search` | `client.documents.search` | [Request](API_REFERENCE.md#documents-search) | [Unwrapped response](API_REFERENCE.md#documents-search) | Bearer / API key |
 | GET | `/v1/documents/statuses` | `client.documents.statuses` | [Request](API_REFERENCE.md#documents-statuses) | [Unwrapped response](API_REFERENCE.md#documents-statuses) | Bearer / API key |
-| GET | `/v1/documents/{documentId}` | `client.documents.get` | [Request](API_REFERENCE.md#documents-get) | [Unwrapped response](API_REFERENCE.md#documents-get) | Bearer / API key |
+| GET | `/v1/documents/{documentId}` | `client.documents.get` | [Request](API_REFERENCE.md#documents-get) | [Unwrapped response](API_REFERENCE.md#documents-get) | Bearer / API key or signer access code |
 | DELETE | `/v1/documents/{documentId}` | `client.documents.remove` | [Request](API_REFERENCE.md#documents-remove) | [Unwrapped response](API_REFERENCE.md#documents-remove) | Bearer / API key |
 | PUT | `/v1/documents/{documentId}/cancel` | `client.documents.cancel` | [Request](API_REFERENCE.md#documents-cancel) | [Unwrapped response](API_REFERENCE.md#document-response) | Bearer / API key |
 | PATCH | `/v1/documents/{documentId}` | `client.documents.rename` | [Request](API_REFERENCE.md#documents-rename) | [Unwrapped response](API_REFERENCE.md#documents-rename) | Bearer / API key |
-| GET | `/v1/documents/{documentId}/download/{artifactName}` | `client.documents.download` | [Request](API_REFERENCE.md#documents-download) | [Raw response](API_REFERENCE.md#documents-download) | Bearer / API key |
+| GET | `/v1/documents/{documentId}/download/{artifactName}` | `client.documents.download` | [Request](API_REFERENCE.md#documents-download) | [Raw response](API_REFERENCE.md#documents-download) | Bearer / API key or signer access code |
 | GET | `/v1/documents/{documentSignatureHash}/verify` | `client.documents.verify` | [Request](API_REFERENCE.md#documents-verify) | [Unwrapped response](API_REFERENCE.md#documents-verify) | Public |
 | GET | `/v1/accounts/{accountId}/documents/{documentId}/tags` | `client.tags.listForDocument` | [Request](API_REFERENCE.md#tags-list-for-document) | [Unwrapped response](API_REFERENCE.md#tags-list-for-document) | Bearer / API key |
 | PUT | `/v1/accounts/{accountId}/documents/{documentId}/tags` | `client.tags.setForDocument` | [Request](API_REFERENCE.md#tags-set-for-document) | [Unwrapped response](API_REFERENCE.md#tags-set-for-document) | Bearer / API key |
 | POST | `/v1/accounts/{accountId}/documents/{documentId}/tags` | `client.tags.addToDocument` | [Request](API_REFERENCE.md#tags-add-to-document) | [Unwrapped response](API_REFERENCE.md#tags-add-to-document) | Bearer / API key |
 | DELETE | `/v1/accounts/{accountId}/documents/{documentId}/tags/{tagId}` | `client.tags.removeFromDocument` | [Request](API_REFERENCE.md#tags-remove-from-document) | [Unwrapped response](API_REFERENCE.md#tags-remove-from-document) | Bearer / API key |
-| GET | `/v1/documents/{documentId}/thumbnail` | `client.documents.thumbnail` | [Request](API_REFERENCE.md#documents-thumbnail) | [Raw response](API_REFERENCE.md#documents-thumbnail) | Bearer / API key |
-| GET | `/v1/documents/{documentId}/pages/{pageId}/download` | `client.documents.downloadPage` | [Request](API_REFERENCE.md#documents-download-page) | [Raw response](API_REFERENCE.md#documents-download-page) | Bearer / API key |
+| GET | `/v1/documents/{documentId}/thumbnail` | `client.documents.thumbnail` | [Request](API_REFERENCE.md#documents-thumbnail) | [Raw response](API_REFERENCE.md#documents-thumbnail) | Bearer / API key or signer access code |
+| GET | `/v1/documents/{documentId}/pages/{pageId}/download` | `client.documents.downloadPage` | [Request](API_REFERENCE.md#documents-download-page) | [Raw response](API_REFERENCE.md#documents-download-page) | Bearer / API key or signer access code |
 | POST | `/v1/accounts/{accountId}/templates/{templateId}/documents` | `client.templates.instantiate` | [Request](API_REFERENCE.md#templates-instantiate) | [Unwrapped response](API_REFERENCE.md#templates-instantiate) | Bearer / API key |
 | POST | `/v1/accounts/{accountId}/templates/{templateId}/documents/estimate-cost` | `client.templates.estimateCost` | [Request](API_REFERENCE.md#templates-estimate-cost) | [Unwrapped response](API_REFERENCE.md#templates-estimate-cost) | Bearer / API key |
 
@@ -126,8 +129,8 @@ Authentication labels:
 | GET | `/v1/accounts/{accountId}/fields/{fieldId}` | `client.fields.get` | [Request](API_REFERENCE.md#fields-get) | [Unwrapped response](API_REFERENCE.md#fields-get) | Bearer / API key |
 | PUT | `/v1/accounts/{accountId}/fields/{fieldId}` | `client.fields.update` | [Request](API_REFERENCE.md#fields-update) | [Unwrapped response](API_REFERENCE.md#fields-update) | Bearer / API key |
 | DELETE | `/v1/accounts/{accountId}/fields/{fieldId}` | `client.fields.remove` | [Request](API_REFERENCE.md#fields-remove) | [Unwrapped response](API_REFERENCE.md#fields-remove) | Bearer / API key |
-| POST | `/v1/accounts/{accountId}/fields/{fieldId}/validate` | `client.fields.validate` | [Request](API_REFERENCE.md#fields-validate) | [Unwrapped response](API_REFERENCE.md#fields-validate) | Bearer / API key |
-| POST | `/v1/accounts/{accountId}/fields/validate-multiple` | `client.fields.validateMultiple` | [Request](API_REFERENCE.md#fields-validate-multiple) | [Unwrapped response](API_REFERENCE.md#fields-validate-multiple) | Bearer / API key |
+| POST | `/v1/accounts/{accountId}/fields/{fieldId}/validate` | `client.fields.validate` | [Request](API_REFERENCE.md#fields-validate) | [Unwrapped response](API_REFERENCE.md#fields-validate) | Bearer / API key or signer access code |
+| POST | `/v1/accounts/{accountId}/fields/validate-multiple` | `client.fields.validateMultiple` | [Request](API_REFERENCE.md#fields-validate-multiple) | [Unwrapped response](API_REFERENCE.md#fields-validate-multiple) | Bearer / API key or signer access code |
 | GET | `/v1/field-types` | `client.fields.listTypes` | [Request](API_REFERENCE.md#fields-list-types) | [Unwrapped response](API_REFERENCE.md#fields-list-types) | Bearer / API key |
 
 ### OAuth
@@ -177,9 +180,10 @@ it at the host root. The SDK derives that origin from the configured `baseUrl`.
 | GET | `/v1/signature/{signatureType}` | `client.signature.download` | [Request](API_REFERENCE.md#signature-download) | [Raw response](API_REFERENCE.md#signature-download) | Signer access code |
 | GET | `/v1/signers/{signerId}/documents` | `client.signature.listDocuments` (signer code), `client.signature.listDocumentsAsWorkspace` (workspace) | [Request](API_REFERENCE.md#signature-list-documents) | [Unwrapped response](API_REFERENCE.md#signature-list-documents) | Signer access code, or Bearer / API key |
 | GET | `/v1/signers/{signerId}/documents/search` | `client.signature.searchDocuments` (signer code), `client.signature.searchDocumentsAsWorkspace` (workspace) | [Request](API_REFERENCE.md#signature-search-documents) | [Unwrapped response](API_REFERENCE.md#signature-search-documents) | Signer access code, or Bearer / API key |
-| GET | `/v1/signers/{signerId}/documents/{documentId}/download/{artifactName}` | `client.signature.downloadDocument` | [Request](API_REFERENCE.md#signature-download-document) | [Raw response](API_REFERENCE.md#signature-download-document) | Public |
+| GET | `/v1/signers/{signerId}/documents/{documentId}/download/{artifactName}` | `client.signature.downloadDocument` | [Request](API_REFERENCE.md#signature-download-document) | [Raw response](API_REFERENCE.md#signature-download-document) | Signer access code |
 | GET | `/v1/signers/identity-verification` | `client.signature.getIdentityVerification` | [Request](API_REFERENCE.md#signature-get-identity-verification) | [Unwrapped response](API_REFERENCE.md#signature-get-identity-verification) | Signer access code |
 | POST | `/v1/signers/identity-verification` | `client.signature.startIdentityVerification` | [Request](API_REFERENCE.md#signature-start-identity-verification) | [Unwrapped response](API_REFERENCE.md#signature-start-identity-verification) | Signer access code |
+| PUT | `/v1/signers/language` | `client.signature.setLanguage` | [Request](API_REFERENCE.md#signature-set-language) | [Unwrapped response](API_REFERENCE.md#signer-language) | Signer access code |
 
 ### Tags
 
@@ -189,6 +193,22 @@ it at the host root. The SDK derives that origin from the configured `baseUrl`.
 | POST | `/v1/accounts/{accountId}/tags` | `client.tags.create` | [Request](API_REFERENCE.md#tags-create) | [Unwrapped response](API_REFERENCE.md#tags-create) | Bearer / API key |
 | PUT | `/v1/accounts/{accountId}/tags/{tagId}` | `client.tags.update` | [Request](API_REFERENCE.md#tags-update) | [Unwrapped response](API_REFERENCE.md#tags-update) | Bearer / API key |
 | DELETE | `/v1/accounts/{accountId}/tags/{tagId}` | `client.tags.remove` | [Request](API_REFERENCE.md#tags-remove) | [Unwrapped response](API_REFERENCE.md#tags-remove) | Bearer / API key |
+
+### Teams
+
+| Method | Path | SDK method | Request | SDK response | Auth |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/v1/accounts/{accountId}/teams` | `client.teams.list` | [Request](API_REFERENCE.md#teams-list) | [Unwrapped response](API_REFERENCE.md#team-records) | Bearer / API key |
+| POST | `/v1/accounts/{accountId}/teams` | `client.teams.create` | [Request](API_REFERENCE.md#teams-create) | [Unwrapped response](API_REFERENCE.md#team-records) | Bearer / API key |
+| PUT | `/v1/accounts/{accountId}/teams/{teamId}` | `client.teams.update` | [Request](API_REFERENCE.md#teams-update) | [Unwrapped response](API_REFERENCE.md#team-records) | Bearer / API key |
+| DELETE | `/v1/accounts/{accountId}/teams/{teamId}` | `client.teams.remove` | [Request](API_REFERENCE.md#teams-remove) | [Unwrapped response](API_REFERENCE.md#moving-and-deleting-teams) | Bearer / API key |
+| PUT | `/v1/accounts/{accountId}/teams/{teamId}/move` | `client.teams.move` | [Request](API_REFERENCE.md#teams-move) | [Unwrapped response](API_REFERENCE.md#moving-and-deleting-teams) | Bearer / API key |
+| POST | `/v1/accounts/{accountId}/teams/{teamId}/members` | `client.teams.addMembers` | [Request](API_REFERENCE.md#teams-add-members) | [Unwrapped response](API_REFERENCE.md#team-membership) | Bearer / API key |
+| DELETE | `/v1/accounts/{accountId}/teams/{teamId}/members/{userId}` | `client.teams.removeMember` | [Request](API_REFERENCE.md#teams-remove-member) | [Unwrapped response](API_REFERENCE.md#team-records) | Bearer / API key |
+| GET | `/v1/accounts/{accountId}/members/{userId}/credentials` | `client.teams.getMemberCredentials` | [Request](API_REFERENCE.md#teams-get-member-credentials) | [Unwrapped response](API_REFERENCE.md#member-permissions) | Bearer / API key (owner only, no OAuth) |
+| PUT | `/v1/accounts/{accountId}/members/{userId}/credentials` | `client.teams.updateMemberCredentials` | [Request](API_REFERENCE.md#teams-update-member-credentials) | [Unwrapped response](API_REFERENCE.md#member-permissions) | Bearer / API key (owner only, no OAuth) |
+| PUT | `/v1/documents/{documentId}/team` | `client.documents.setTeam` | [Request](API_REFERENCE.md#documents-set-team) | [Unwrapped response](API_REFERENCE.md#document-response) | Bearer / API key |
+| PUT | `/v1/accounts/{accountId}/envelopes/{envelopeId}/team` | `client.envelopes.setTeam` | [Request](API_REFERENCE.md#envelopes-set-team) | [Unwrapped response](API_REFERENCE.md#envelope-response) | Bearer / API key |
 
 ### Templates
 
@@ -284,8 +304,9 @@ Operations authenticated by `signer-access-code` are sent with that code as the
 only credential — never with the client's API key or bearer token — and the SDK
 rejects a missing or blank code before sending. The two signer-document reads
 that also accept workspace credentials have separate `…AsWorkspace` methods.
-`client.fields.validate` and `validateMultiple` are workspace operations and
-reject a signer access code.
+Document detail, document downloads, page images, thumbnails and field validation
+also accept [signer access](API_REFERENCE.md#signer-document-access). The legacy
+signer download without a code returns a redirect that the SDK does not follow.
 
 ## Related SDK helpers
 
@@ -315,7 +336,7 @@ is intended for Assinafy's embed page and spends its token even on a `409`.
 The SDK strips workspace credentials on exchange and never retries these
 mutations. Session URLs and signer access codes are excluded from AI tools.
 
-## Envelopes (12 operations)
+## Envelopes
 
 | Method | Path | SDK method | Request | SDK response | Auth |
 | --- | --- | --- | --- | --- | --- |

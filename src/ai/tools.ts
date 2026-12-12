@@ -341,7 +341,9 @@ export function createChatTools(
             description: "Collect-method field placement entries.",
           },
           message: { type: "string" },
-          expires_at: { type: "string", format: "date-time" },
+          expires_at: {
+            anyOf: [{ type: "string", format: "date-time" }, { enum: [""] }, { type: "integer" }, { type: "null" }],
+          },
           copy_receiver_ids: { type: "array", items: { type: "string" } },
           copy_receivers: {
             type: "array", items: { type: "string" },
@@ -355,6 +357,7 @@ export function createChatTools(
           { required: ["signers"] },
           { required: ["signer_ids"] },
           { required: ["signerIds"] },
+          { properties: { method: { enum: ["collect"] } }, required: ["entries"] },
         ],
       },
       execute: async (args: CreateAssignmentInput & { documentId: string }) =>
@@ -444,6 +447,7 @@ export function createChatTools(
           message: { type: "string" },
           signers: { type: "array", minItems: 1, items: TEMPLATE_SIGNER_SCHEMA },
           tags: { type: "array", items: { type: "string" } },
+          team_id: { type: ["string", "null"] },
           max_total_credits: { type: "number", minimum: 0, description: "Maximum credits to charge; creation is refused if its cost exceeds this." },
           editor_fields: {
             type: "array",
@@ -464,6 +468,7 @@ export function createChatTools(
         message?: string;
         signers: TemplateSignerInput[];
         tags?: string[];
+        team_id?: string | null;
         max_total_credits?: number;
         expires_at?: string;
         editor_fields?: Array<{ field_id: string; value: string }>;
@@ -473,6 +478,7 @@ export function createChatTools(
           message: args.message,
           signers: args.signers,
           tags: args.tags,
+          team_id: args.team_id,
           max_total_credits: args.max_total_credits,
           expires_at: args.expires_at,
           editor_fields: args.editor_fields,
