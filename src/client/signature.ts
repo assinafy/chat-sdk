@@ -13,7 +13,7 @@
 
 import { withQuery, type HttpClient } from "./http.js";
 import { ConfigurationError } from "./errors.js";
-import { pageQuery, signerTransport, toUploadBlob, withAccessCode } from "./internal.js";
+import { csv, pageQuery, signerTransport, toUploadBlob, withAccessCode } from "./internal.js";
 import type {
   Document,
   AccountTheme,
@@ -33,6 +33,8 @@ import type {
 
 /** Signature image kind: `signature` or `initial`. */
 export type SignatureType = "signature" | "initial" | (string & {});
+
+type SigningExpansion = "envelope" | "require_scroll_to_end";
 
 const paths = {
   self: () => `/signers/self`,
@@ -229,9 +231,12 @@ export class SignatureResource {
    * `has_accepted_terms: true`, or {@link acceptTerms}); the query option here
    * is too late to satisfy that gate.
    */
-  async signContext(accessCode: string, options: { hasAcceptedTerms?: boolean; expand?: "envelope"; document_id?: string } = {}): Promise<SigningDocument> {
+  async signContext(
+    accessCode: string,
+    options: { hasAcceptedTerms?: boolean; expand?: SigningExpansion | SigningExpansion[]; document_id?: string } = {},
+  ): Promise<SigningDocument> {
     return this.signer.get<SigningDocument>(
-      withAccessCode(paths.sign(), accessCode, { has_accepted_terms: options.hasAcceptedTerms, expand: options.expand, document_id: options.document_id }),
+      withAccessCode(paths.sign(), accessCode, { has_accepted_terms: options.hasAcceptedTerms, expand: csv(options.expand), document_id: options.document_id }),
     );
   }
 
@@ -303,7 +308,8 @@ export class SignatureResource {
 
   /**
    * `POST /documents/{documentId}/assignments/{assignmentId}` — submit
-   * signer-filled values. Request: `[{ itemId, fieldId, pageId, value }]`.
+   * signer-filled values. Request: `[{ itemId, fieldId, pageId, value? }]`.
+   * Send `scrolled_to_end: true` only after the signer reaches the end.
    * Virtual assignments require confirmed signer data first;
    * digital-certificate signers use the certificate flow instead (`400`).
    */
@@ -312,9 +318,10 @@ export class SignatureResource {
     assignmentId: string,
     accessCode: string,
     entries: SignFieldEntry[],
+    options: { scrolled_to_end?: boolean } = {},
   ): Promise<void> {
     await this.signer.post<unknown>(
-      withAccessCode(paths.submitAssignment(documentId, assignmentId), accessCode),
+      signingPath(paths.submitAssignment(documentId, assignmentId), accessCode, options.scrolled_to_end),
       entries.map(({ itemId, fieldId, pageId, value }) => ({ itemId, fieldId, pageId, value })),
     );
   }
@@ -336,8 +343,8 @@ export class SignatureResource {
   }
 
   /** `PUT /signers/documents/sign-multiple` — sign several virtual documents. Request: `{ document_ids: string[] }`. */
-  async signMultiple(accessCode: string, documentIds: string[]): Promise<void> {
-    await this.signer.put<unknown>(withAccessCode(paths.signMultiple(), accessCode), {
+  async signMultiple(accessCode: string, documentIds: string[], options: { scrolled_to_end?: boolean } = {}): Promise<void> {
+    await this.signer.put<unknown>(signingPath(paths.signMultiple(), accessCode, options.scrolled_to_end), {
       document_ids: documentIds,
     });
   }
@@ -370,6 +377,13 @@ export class SignatureResource {
 }
 
 /** Query members the signer-document list operation declares. */
+function signingPath(path: string, code: string, scrolled?: boolean): string {
+  if (scrolled !== undefined && typeof scrolled !== "boolean") {
+    throw new ConfigurationError("scrolled_to_end must be a boolean");
+  }
+  return withAccessCode(path, code, { scrolled_to_end: scrolled });
+}
+
 function signerDocumentsQuery(query: ListSignerDocumentsQuery): Record<string, unknown> {
   return { search: query.search, sort: query.sort, envelope_id: query.envelope_id, ...pageQuery(query.page, query.perPage) };
 }

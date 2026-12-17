@@ -7,7 +7,7 @@
 [![npm version](https://img.shields.io/npm/v/@assinafy/chat-sdk.svg)](https://www.npmjs.com/package/@assinafy/chat-sdk)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A hand-written TypeScript SDK with zero runtime dependencies for all 162
+A hand-written TypeScript SDK with zero runtime dependencies for all 164
 published Assinafy v1 operations, OAuth 2.1, signing workflows, chat, cards,
 and LLM tools.
 
@@ -137,9 +137,16 @@ uses the access code delivered out of band.
 const self = await client.signature.self(accessCode);
 await client.signature.verify(accessCode, otp);
 await client.signers.confirmDataForDocument(documentId, accessCode, { has_accepted_terms: true });
-await client.signature.signContext(accessCode);
-await client.signature.sign(documentId, assignment.id, accessCode, []);
+const context = await client.signature.signContext(accessCode, { expand: "require_scroll_to_end" });
+if (context.is_signer_access_closed) throw new Error("Access closed");
+if (context.require_scroll_to_end) await waitForScrollToEnd(context);
+await client.signature.sign(documentId, assignment.id, accessCode, [], { scrolled_to_end: context.require_scroll_to_end });
 ```
+
+Implement `waitForScrollToEnd` in your UI so it resolves only when the signer
+reaches the end. Set `require_scroll_to_end: true` at creation or scheduling
+to require this step. Submit booleans for checkboxes and exact option text for
+choices. [Field values and scroll declarations](docs/API_REFERENCE.md#sign-assignment-request).
 
 Inspect `self.verification_method` before OTP. A `collect` assignment sends
 `SignFieldEntry[]` instead of `[]`. Treat access codes, signing links, and
@@ -204,7 +211,8 @@ HTML; minimal scopes; and `id_token` validation. See
 
 List teams with `teams.list(accountId)`. Pass `team_id` to `documents.upload`
 or `templates.instantiate` to restrict access from creation. Move existing
-work with `documents.setTeam` or `envelopes.setTeam`. Everyone in the
+work with `documents.setTeam`, `envelopes.setTeam` or `templates.setTeam`.
+New documents inherit the template’s team. Everyone in the
 workspace can see unfiled documents. Owners manage members and permissions
 through `client.teams`. OAuth uses `teams:read` and `teams:write`.
 Only owners outside OAuth can manage member credential access or use
@@ -269,7 +277,7 @@ npm run test:integration
 thresholds, ESM/CJS builds, and package smoke tests. Live tests need their
 documented environment variables. Tests that send notifications require
 `ASSINAFY_TEST_NOTIFICATIONS=1`; the focused cancellation flow uses
-`ASSINAFY_TEST_DOCUMENT_CANCELLATION=1` and `ASSINAFY_TEST_EMAIL`. OTP,
+`ASSINAFY_TEST_DOCUMENT_CANCELLATION=1` and `ASSINAFY_TEST_EMAIL`.
 The non-notifying scheduled-send flow uses `ASSINAFY_TEST_SCHEDULED_SENDS=1`
 with the same email. OTP, biometrics, and A1/A3 require consenting recipients
 and Web PKI hardware or files.

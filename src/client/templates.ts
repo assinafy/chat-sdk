@@ -6,7 +6,7 @@
  */
 
 import { withQuery, type HttpClient } from "./http.js";
-import { pageQuery } from "./internal.js";
+import { csv, pageQuery } from "./internal.js";
 import type {
   CostEstimate,
   CreateDocumentFromTemplateInput,
@@ -26,12 +26,10 @@ const paths = {
     `/accounts/${encodeURIComponent(accountId)}/templates/${encodeURIComponent(templateId)}/documents/estimate-cost`,
 };
 
-/** Query accepted by {@link TemplatesResource.list}: `search`, `sort`, `page`, `per-page`. */
+/** Query accepted by {@link TemplatesResource.list}: `search`, `status`, `tags`, `sort`, `page`, `per-page`. */
 export interface ListTemplatesQuery {
-  /** @deprecated Not part of the list-templates operation; ignored. */
-  status?: string;
+  status?: string | string[];
   search?: string;
-  /** @deprecated Not part of the list-templates operation; ignored. */
   tags?: string | string[];
   sort?: string;
   page?: number;
@@ -44,12 +42,14 @@ export class TemplatesResource {
 
   /**
    * `GET /accounts/{accountId}/templates` — the account's templates. Query
-   * sent: `search`, `sort`, `page`, `per-page`. Response: `Page<Template>`.
+   * sent: `search`, `status`, `tags`, `sort`, `page`, `per-page`. Response: `Page<Template>`.
    */
   async list(accountId: string, query: ListTemplatesQuery = {}): Promise<Page<Template>> {
     return this.http.getPage<Template>(
       withQuery(paths.collection(accountId), {
         search: query.search,
+        status: csv(query.status),
+        tags: csv(query.tags),
         sort: query.sort,
         ...pageQuery(query.page, query.perPage),
       }),
@@ -66,11 +66,21 @@ export class TemplatesResource {
   }
 
   /**
+   * `PUT /accounts/{accountId}/templates/{templateId}/team` — move a template
+   * and set the team inherited by future documents. Owners can pass null to
+   * make it workspace-wide. Sends `{ team_id }` and returns the updated template.
+   * OAuth requires `templates:write`.
+   */
+  setTeam(accountId: string, templateId: string, teamId: string | null): Promise<Template> {
+    return this.http.put(`${paths.item(accountId, templateId)}/team`, { team_id: teamId });
+  }
+
+  /**
    * `POST /accounts/{accountId}/templates/{templateId}/documents` — create a
    * document from a template.
    *
    * Request sent: `{ signers: [{ role_id, id?, email?, name?, whatsapp_phone_number?, verification_method?,
-   * notification_methods?, embedded?, step? }], editor_fields?: [{ field_id, value }],
+   * notification_methods?, embedded?, step?, sign_as? }], editor_fields?: [{ field_id, value }],
    * name?, message?, expires_at?, tags?, team_id?, max_total_credits? }`. Bind every Signer role; CopyReceiver
    * bindings are optional and Editor roles use only `editor_fields`. Send a
    * signer `id` or `email`; `id` wins when both are supplied. Email reuses an
@@ -89,7 +99,7 @@ export class TemplatesResource {
   ): Promise<Document> {
     const { signers, editor_fields, name, message, expires_at, tags, team_id, max_total_credits } = input;
     return this.http.post<Document>(paths.instantiate(accountId, templateId), {
-      signers: signers.map(({ role_id, id, email, name, whatsapp_phone_number, verification_method, notification_methods, embedded, step }) => ({
+      signers: signers.map(({ role_id, id, email, name, whatsapp_phone_number, verification_method, notification_methods, embedded, step, sign_as }) => ({
         role_id,
         id,
         email,
@@ -99,6 +109,7 @@ export class TemplatesResource {
         notification_methods,
         embedded,
         step,
+        sign_as,
       })),
       editor_fields:
         editor_fields === undefined || Array.isArray(editor_fields)
@@ -118,7 +129,7 @@ export class TemplatesResource {
   /**
    * `POST /accounts/{accountId}/templates/{templateId}/documents/estimate-cost`
    * — price a template instantiation without creating the document. Request:
-   * `{ signers: [{ role_id, verification_method?, notification_methods? }] }`
+   * `{ signers: [{ role_id, verification_method?, notification_methods?, sign_as? }] }`
    * (an array is wrapped). Response: {@link CostEstimate}.
    */
   async estimateCost(
@@ -128,8 +139,8 @@ export class TemplatesResource {
   ): Promise<CostEstimate> {
     const signers = Array.isArray(input) ? input : input.signers;
     return this.http.post<CostEstimate>(paths.estimate(accountId, templateId), {
-      signers: signers.map(({ role_id, verification_method, notification_methods }) => ({
-        role_id, verification_method, notification_methods,
+      signers: signers.map(({ role_id, verification_method, notification_methods, sign_as }) => ({
+        role_id, verification_method, notification_methods, sign_as,
       })),
     });
   }

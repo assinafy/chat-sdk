@@ -5,6 +5,25 @@ All notable changes to `@assinafy/chat-sdk` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.13.0] - 2026-12-17
+
+### Added
+
+- Template team assignment with `templates.setTeam`, template status and tag filters,
+  and template counts in team moves.
+- Optional scroll requirements for immediate and scheduled assignments, signing
+  context expansion and explicit scroll declarations for single and batch signing.
+- Choice fields with menu or radio display, checkbox values and numeric signing inputs.
+- Workspace MFA policy, login challenge methods and the Teams feature flag.
+
+### Fixed
+
+- Assignment estimates preserve signer IDs, steps and embedding for contacts
+  signing in two capacities. Collect fields, template roles and envelope signers
+  carry their declared capacities.
+- Template creation and expiration resets accept Unix seconds and nullable dates.
+- Field creation and updates send activation, type and required settings.
+
 ## [2.12.0] - 2026-12-12
 
 ### Added

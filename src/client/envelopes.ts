@@ -144,8 +144,8 @@ function envelopeFields(input: CreateEnvelopeInput): CreateEnvelopeInput {
   const { name, message, max_total_credits, reminder, signers, documents } = input;
   return {
     name, message, max_total_credits, reminder,
-    signers: signers.map(({ id, verification_method, notification_methods, embedded }) => ({
-      id, verification_method, notification_methods, embedded,
+    signers: signers.map(({ id, verification_method, notification_methods, embedded, sign_as }) => ({
+      id, verification_method, notification_methods, embedded, sign_as,
     })),
     documents: documents.map(documentFields),
   };
@@ -153,5 +153,5 @@ function envelopeFields(input: CreateEnvelopeInput): CreateEnvelopeInput {
 
 function documentFields(input: EnvelopeDocumentInput): EnvelopeDocumentInput {
   const { id, method, entries, signer_ids, expires_at, copy_receiver_ids } = input;
-  return { id, method, entries: collectEntries(entries), signer_ids, expires_at, copy_receiver_ids };
+  return { id, method, entries: collectEntries(entries, "envelope"), signer_ids, expires_at, copy_receiver_ids };
 }

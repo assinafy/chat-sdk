@@ -341,9 +341,8 @@ export function createChatTools(
             description: "Collect-method field placement entries.",
           },
           message: { type: "string" },
-          expires_at: {
-            anyOf: [{ type: "string", format: "date-time" }, { enum: [""] }, { type: "integer" }, { type: "null" }],
-          },
+          expires_at: EXPIRATION_SCHEMA,
+          require_scroll_to_end: { type: ["boolean", "null"] },
           copy_receiver_ids: { type: "array", items: { type: "string" } },
           copy_receivers: {
             type: "array", items: { type: "string" },
@@ -372,6 +371,7 @@ export function createChatTools(
           copy_receiver_ids: args.copy_receiver_ids,
           copy_receivers: args.copy_receivers,
           reminder: args.reminder,
+          require_scroll_to_end: args.require_scroll_to_end,
           max_total_credits: args.max_total_credits,
         } as CreateAssignmentInput),
     }),
@@ -417,6 +417,9 @@ export function createChatTools(
         properties: {
           accountId: accountIdSchema,
           search: { type: "string" },
+          status: { type: "string", description: "Comma-separated template statuses." },
+          tags: { type: "array", items: { type: "string" } },
+          sort: { type: "string" },
           ...PAGINATION_SCHEMA,
         },
         required: accountIdRequired ? ["accountId"] : [],
@@ -424,11 +427,17 @@ export function createChatTools(
       execute: async (args: {
         accountId?: string;
         search?: string;
+        status?: string;
+        tags?: string[];
+        sort?: string;
         page?: number;
         perPage?: number;
       }) =>
         client.templates.list(accountIdOrDefault(args.accountId), {
           search: args.search,
+          status: args.status,
+          tags: args.tags,
+          sort: args.sort,
           page: args.page,
           perPage: args.perPage,
         }),
@@ -457,7 +466,7 @@ export function createChatTools(
               required: ["field_id", "value"],
             },
           },
-          expires_at: { type: "string", format: "date-time" },
+          expires_at: EXPIRATION_SCHEMA,
         },
         required: accountIdRequired ? ["accountId", "templateId", "signers"] : ["templateId", "signers"],
       },
@@ -470,7 +479,7 @@ export function createChatTools(
         tags?: string[];
         team_id?: string | null;
         max_total_credits?: number;
-        expires_at?: string;
+        expires_at?: string | number | null;
         editor_fields?: Array<{ field_id: string; value: string }>;
       }) =>
         client.templates.instantiate(accountIdOrDefault(args.accountId), args.templateId, {
@@ -565,20 +574,12 @@ export function createChatTools(
         type: "object",
         properties: {
           accountId: accountIdSchema,
-          type: { type: "string" },
-          name: { type: "string" },
-          regex: { type: ["string", "null"] },
-          is_required: { type: "boolean" },
+          ...FIELD_PROPERTIES,
         },
         required: accountIdRequired ? ["accountId", "type", "name"] : ["type", "name"],
       },
-      execute: async (args: CreateFieldInput & { accountId?: string }) =>
-        client.fields.create(accountIdOrDefault(args.accountId), {
-          type: args.type,
-          name: args.name,
-          regex: args.regex,
-          is_required: args.is_required,
-        }),
+      execute: async ({ accountId, ...input }: CreateFieldInput & { accountId?: string }) =>
+        client.fields.create(accountIdOrDefault(accountId), input),
     }),
 
     schemaTool({
@@ -597,18 +598,12 @@ export function createChatTools(
         properties: {
           accountId: accountIdSchema,
           fieldId: { type: "string" },
-          name: { type: "string" },
-          regex: { type: ["string", "null"] },
-          is_active: { type: "boolean" },
+          ...FIELD_PROPERTIES,
         },
         required: accountIdRequired ? ["accountId", "fieldId"] : ["fieldId"],
       },
-      execute: async (args: UpdateFieldInput & { accountId?: string; fieldId: string }) =>
-        client.fields.update(accountIdOrDefault(args.accountId), args.fieldId, {
-          name: args.name,
-          regex: args.regex,
-          is_active: args.is_active,
-        }),
+      execute: async ({ accountId, fieldId, ...input }: UpdateFieldInput & { accountId?: string; fieldId: string }) =>
+        client.fields.update(accountIdOrDefault(accountId), fieldId, input),
     }),
 
     schemaTool({
@@ -925,6 +920,29 @@ function webhookEndpointResult(endpoint: WebhookEndpoint): Omit<WebhookEndpoint,
   return result;
 }
 
+const SIGNER_CAPACITY_SCHEMA = {
+  type: ["string", "null"],
+  enum: ["Sign", "Approve", "Acknowledge", "Party", "Witness", "Intervening", "Receipt",
+    "IssuerEndorserGuarantor", "IssuerEndorserGuarantorSurety", "Surety", "PartySurety",
+    "JointDebtor", "PartyJointDebtor", "ContractingParty", "ContractedParty", "Landlord",
+    "Tenant", "Buyer", "Seller", "AttorneyInFact", "LegalRepresentative", "Employer", "Employee", null],
+  description: "Signer capacity; omitted or null uses Sign.",
+} as const;
+
+const FIELD_PROPERTIES = {
+  type: { type: "string" },
+  name: { type: "string" },
+  choices: { type: "array", minItems: 2, maxItems: 20, items: { type: "string" } },
+  display: { type: ["string", "null"], enum: ["menu", "radio", null] },
+  regex: { type: ["string", "null"] },
+  is_required: { type: "boolean" },
+  is_active: { type: "boolean" },
+} as const;
+
+const EXPIRATION_SCHEMA = {
+  anyOf: [{ type: "string", format: "date-time" }, { enum: [""] }, { type: "integer" }, { type: "null" }],
+} as const;
+
 const SIGNER_METHOD_PROPERTIES = {
   verification_method: { type: "string", enum: ["Email", "Whatsapp", "DigitalCertificate", "IdDocumentFaceMatchBasic"] },
   notification_methods: { type: "array", maxItems: 1, items: { type: "string", enum: ["Email", "Whatsapp"] } },
@@ -934,6 +952,7 @@ const ASSIGNMENT_SIGNER_PROPERTIES = {
   id: { type: "string", description: "Existing signer id." },
   step: { type: "integer", minimum: 1 },
   embedded: { type: "boolean" },
+  sign_as: SIGNER_CAPACITY_SCHEMA,
   ...SIGNER_METHOD_PROPERTIES,
 } as const;
 
@@ -950,28 +969,15 @@ const TEMPLATE_SIGNER_SCHEMA = {
   anyOf: [{ required: ["id"] }, { required: ["email"] }],
 } as const;
 
-const SIGNER_CAPACITY_SCHEMA = {
-  type: ["string", "null"],
-  enum: ["Sign", "Approve", "Acknowledge", "Party", "Witness", "Intervening", "Receipt",
-    "IssuerEndorserGuarantor", "IssuerEndorserGuarantorSurety", "Surety", "PartySurety",
-    "JointDebtor", "PartyJointDebtor", "ContractingParty", "ContractedParty", "Landlord",
-    "Tenant", "Buyer", "Seller", "AttorneyInFact", "LegalRepresentative", "Employer", "Employee", null],
-  description: "Signer capacity; omitted or null uses Sign.",
-} as const;
-
 const ASSIGNMENT_SIGNER_SCHEMA = {
   type: "object",
-  properties: { ...ASSIGNMENT_SIGNER_PROPERTIES, sign_as: SIGNER_CAPACITY_SCHEMA },
+  properties: ASSIGNMENT_SIGNER_PROPERTIES,
   required: ["id"],
 } as const;
 
 const ESTIMATE_ASSIGNMENT_SIGNER_SCHEMA = {
   type: "object",
-  properties: {
-    id: ASSIGNMENT_SIGNER_PROPERTIES.id,
-    sign_as: SIGNER_CAPACITY_SCHEMA,
-    ...SIGNER_METHOD_PROPERTIES,
-  },
+  properties: ASSIGNMENT_SIGNER_PROPERTIES,
 } as const;
 
 const ASSIGNMENT_ENTRY_SCHEMA = {
@@ -984,6 +990,7 @@ const ASSIGNMENT_ENTRY_SCHEMA = {
         type: "object",
         properties: {
           signer_id: { type: "string" },
+          sign_as: { type: "string", enum: SIGNER_CAPACITY_SCHEMA.enum.filter((value) => value !== null) },
           field_id: { type: "string" },
           display_settings: {
             type: "object",

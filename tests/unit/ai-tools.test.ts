@@ -186,7 +186,8 @@ describe("createChatTools", () => {
       unknown
     >;
     expect(signerProperties).toHaveProperty("id");
-    expect(signerProperties).not.toHaveProperty("step");
+    expect(signerProperties).toHaveProperty("step");
+    expect(signerProperties).toHaveProperty("embedded");
   });
 
   it("filters by include / exclude", () => {
@@ -560,4 +561,21 @@ describe("defaultSystemPrompt", () => {
   it("includes the bot name", () => {
     expect(defaultSystemPrompt("My Bot")).toContain("My Bot");
   });
+});
+
+it("validates choice fields and template filters and forwards the scroll policy", async () => {
+  const client = fakeClient();
+  const tools = createChatTools(client);
+  const field = { name: "Cycle", type: "choice", choices: ["Monthly", "Yearly"], display: "radio", is_active: false };
+  await runTool(tools, "create_field", field);
+  expect(client.fields.create).toHaveBeenCalledWith("acct", field);
+  await expect(runTool(tools, "update_field", { fieldId: "f", choices: ["One"] })).rejects.toThrow(ConfigurationError);
+  const filters = { status: "Ready", tags: ["t"], sort: "name" };
+  await runTool(tools, "list_templates", filters);
+  expect(client.templates.list).toHaveBeenCalledWith("acct", expect.objectContaining(filters));
+  const signers = [{ id: "s", role_id: "r", sign_as: "Witness" }];
+  await runTool(tools, "instantiate_template", { templateId: "t", signers, expires_at: 0 });
+  expect(client.templates.instantiate).toHaveBeenCalledWith("acct", "t", expect.objectContaining({ signers, expires_at: 0 }));
+  await runTool(tools, "create_assignment", { documentId: "d", method: "virtual", signer_ids: ["s"], require_scroll_to_end: false });
+  expect(client.assignments.create).toHaveBeenCalledWith("d", expect.objectContaining({ require_scroll_to_end: false }));
 });

@@ -89,15 +89,15 @@ export function anonymousTransport(http: HttpClient): HttpClient {
 }
 
 /** Keep only declared page placements for assignments and envelope documents. */
-export function collectEntries(entries: AssignmentEntryInput[] | undefined): AssignmentEntryInput[] | undefined {
+export function collectEntries(entries: AssignmentEntryInput[] | undefined, target: "assignment" | "envelope"): AssignmentEntryInput[] | undefined {
   return entries == null ? entries : entries.map(({ page_id, fields }) => ({
     page_id,
-    fields: fields == null ? fields : fields.map(({ signer_id, field_id, display_settings }) => {
+    fields: fields == null ? fields : fields.map(({ signer_id, field_id, display_settings, sign_as }) => {
       if (display_settings != null) {
         const { left, top, width, height, fontSize, fontFamily, backgroundColor } = display_settings;
         display_settings = { left, top, width, height, fontSize, fontFamily, backgroundColor };
       }
-      return { signer_id, field_id, display_settings };
+      return { signer_id, field_id, display_settings, sign_as: target === "assignment" ? sign_as : undefined };
     }),
   }));
 }

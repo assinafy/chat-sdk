@@ -12,7 +12,7 @@ function setup(data: unknown = [], status = 200) {
 const assignment = {
   send_at: 1_900_000_000, expires_at: null, max_total_credits: 0,
   copy_receiver_ids: ["copy"], reminder: "daily" as const,
-  signers: [{ id: "s", sign_as: "Witness" as const, embedded: false }],
+  signers: [{ id: "s", sign_as: "Witness" as const, embedded: false, step: 1 }],
 };
 const envelope = {
   name: "Scheduled envelope", send_at: "2030-01-01T12:00:00Z", message: null,
@@ -30,7 +30,7 @@ describe("Scheduled sends and document participants", () => {
     expect(scheduled.failure_reason).toBeNull();
     expect(scheduled.next_attempt_at).toBeNull();
     expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual({ method: "virtual", signers: assignment.signers });
-    expect(JSON.parse(String(fetch.mock.calls[1]![1]?.body))).toEqual({ signers: [{ sign_as: "Witness" }] });
+    expect(JSON.parse(String(fetch.mock.calls[1]![1]?.body))).toEqual({ signers: assignment.signers });
     expect(JSON.parse(String(fetch.mock.calls[2]![1]?.body))).toEqual(assignment);
     expect(String(fetch.mock.calls[2]![0])).toBe("https://example.test/v1/documents/d%2Fx/scheduled-sends");
     await client.assignments.schedule("d", { send_at: "2030-01-01T12:00:00Z", signerIds: ["s", "s"], signers: [{ id: "other", sign_as: null }] });

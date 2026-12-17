@@ -7,7 +7,7 @@
 [![npm version](https://img.shields.io/npm/v/@assinafy/chat-sdk.svg)](https://www.npmjs.com/package/@assinafy/chat-sdk)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-SDK TypeScript manual e sem dependências de runtime para as 162 operações publicadas da API Assinafy v1, OAuth 2.1, fluxos de assinatura, chat, cards e ferramentas de LLM.
+SDK TypeScript manual e sem dependências de runtime para as 164 operações publicadas da API Assinafy v1, OAuth 2.1, fluxos de assinatura, chat, cards e ferramentas de LLM.
 
 - [Referência completa: métodos e payloads](docs/API_REFERENCE.md)
 - [Mapa das operações](docs/API_COVERAGE.md)
@@ -110,9 +110,13 @@ O signatário usa o código entregue fora de banda. Para ler o documento, baixar
 const self = await client.signature.self(accessCode); // verifique verification_method antes do OTP
 await client.signature.verify(accessCode, otp);
 await client.signers.confirmDataForDocument(documentId, accessCode, { has_accepted_terms: true });
-await client.signature.signContext(accessCode);
-await client.signature.sign(documentId, assignment.id, accessCode, []); // assignments "collect" enviam SignFieldEntry[]
+const context = await client.signature.signContext(accessCode, { expand: "require_scroll_to_end" });
+if (context.is_signer_access_closed) throw new Error("Acesso encerrado");
+if (context.require_scroll_to_end) await aguardarFimDaRolagem(context);
+await client.signature.sign(documentId, assignment.id, accessCode, [], { scrolled_to_end: context.require_scroll_to_end });
 ```
+
+`aguardarFimDaRolagem` representa a espera na interface até o signatário chegar ao fim. Para exigir essa etapa, use `require_scroll_to_end: true` na criação ou no agendamento. Em `collect`, envie os valores dos campos em vez de `[]`. Use booleanos para `checkbox` e uma opção exata para `choice`. [Campos e capacidades](docs/API_REFERENCE.md#sign-assignment-request).
 
 `signContext` e `currentDocument` retornam `SigningDocument`; códigos fechados omitem artefatos e dados da conta. Verifique `is_signer_access_closed` e campos opcionais antes de usá-los. Links em `signing_urls` podem ser nulos para WhatsApp e assinatura incorporada.
 
@@ -172,7 +176,7 @@ Use `assignments.schedule` ou `envelopes.schedule` com `send_at`, acompanhe com 
 
 ## Equipes e dados da conta
 
-Liste as equipes com `teams.list(accountId)`. Para restringir o acesso desde a criação, informe `team_id` em `documents.upload` ou `templates.instantiate`. Use `documents.setTeam` ou `envelopes.setTeam` para mover itens. Sem equipe, todo o workspace tem acesso. O titular gerencia membros e permissões em `client.teams`. OAuth usa `teams:read` e `teams:write`. Só o titular, fora do OAuth, pode alterar o acesso de credenciais e consultar ou salvar o cadastro com `accounts.getCustomer` e `accounts.updateCustomer`. [Fluxo e payloads](docs/API_REFERENCE.md#teams-workspace-identity-and-signer-language).
+Liste as equipes com `teams.list(accountId)`. Para restringir o acesso desde a criação, informe `team_id` em `documents.upload` ou `templates.instantiate`. Use `documents.setTeam`, `envelopes.setTeam` ou `templates.setTeam` para mover itens. Novos documentos herdam a equipe do template. Sem equipe, todo o workspace tem acesso. O titular gerencia membros e permissões em `client.teams`. OAuth usa `teams:read` e `teams:write`. Só o titular, fora do OAuth, pode alterar o acesso de credenciais e consultar ou salvar o cadastro com `accounts.getCustomer` e `accounts.updateCustomer`. [Fluxo e payloads](docs/API_REFERENCE.md#teams-workspace-identity-and-signer-language).
 
 ## Chat, cards e LLM
 
@@ -188,7 +192,7 @@ npm run verify
 npm run test:integration
 ```
 
-`verify` roda tipos, lint, exemplo OAuth local, 90/90/90/75 de cobertura, build ESM/CJS e smoke do pacote. A suíte sandbox precisa de `ASSINAFY_API_KEY` e `ASSINAFY_ACCOUNT_ID`; testes que notificam exigem opt-in, o cancelamento focado usa `ASSINAFY_TEST_DOCUMENT_CANCELLATION=1` e o fluxo de agendamento sem notificação usa `ASSINAFY_TEST_SCHEDULED_SENDS=1`, ambos com `ASSINAFY_TEST_EMAIL`. Provas de produção usam credenciais separadas. OTP real, biometria e A1/A3 exigem destinatários consentidos e hardware/arquivos Web PKI.
+`verify` roda tipos, lint, exemplo OAuth local, 90/90/90/75 de cobertura, build ESM/CJS e smoke do pacote. A suíte de integração isolada precisa de `ASSINAFY_API_KEY` e `ASSINAFY_ACCOUNT_ID`; testes que notificam exigem opt-in, o cancelamento focado usa `ASSINAFY_TEST_DOCUMENT_CANCELLATION=1` e o fluxo de agendamento sem notificação usa `ASSINAFY_TEST_SCHEDULED_SENDS=1`, ambos com `ASSINAFY_TEST_EMAIL`. Provas de produção usam credenciais separadas. OTP real, biometria e A1/A3 exigem destinatários consentidos e hardware/arquivos Web PKI.
 
 ## Licença
 

@@ -341,7 +341,7 @@ describe("AssinafyClient resource paths", () => {
 
     expect(requests[0]!.body).toEqual({
       method: "virtual",
-      signers: [{ verification_method: "Whatsapp" }, {}],
+      signers: [{ id: "s1", verification_method: "Whatsapp" }, { id: "s2" }],
     });
     expect(requests[1]!.body).toEqual({ method: "collect", entries: [{ page_id: "p1", fields: [] }] });
   });
@@ -541,14 +541,15 @@ describe("AssinafyClient resource paths", () => {
       status: ["metadata_ready", "pending_signature"],
       perPage: 10,
     });
-    await client.templates.list("acct", { tags: ["tag1", "tag2"], sort: "-updated_at" });
+    await client.templates.list("acct", { status: ["Ready", "Processing"], tags: ["tag1", "tag2"], sort: "-updated_at" });
 
     expect(new URL(requests[0]!.url).searchParams.get("tags")).toBe("tag1,tag2");
     expect(new URL(requests[0]!.url).searchParams.get("status")).toBe(
       "metadata_ready,pending_signature",
     );
     expect(new URL(requests[0]!.url).searchParams.get("per-page")).toBe("10");
-    expect(new URL(requests[1]!.url).searchParams.has("tags")).toBe(false);
+    expect(new URL(requests[1]!.url).searchParams.get("tags")).toBe("tag1,tag2");
+    expect(new URL(requests[1]!.url).searchParams.get("status")).toBe("Ready,Processing");
     expect(new URL(requests[1]!.url).searchParams.get("sort")).toBe("-updated_at");
   });
 
@@ -636,8 +637,8 @@ describe("AssinafyClient resource paths", () => {
     ]);
     expect(new URL(requests[1]!.url).searchParams.get("include_standard")).toBe("true");
     expect(new URL(requests[1]!.url).searchParams.has("per-page")).toBe(false);
-    expect(requests[0]!.body).toEqual({ type: "text", name: "Reference" });
-    expect(requests[3]!.body).toEqual({ name: "Reference ID", regex: null });
+    expect(requests[0]!.body).toEqual({ type: "text", name: "Reference", is_active: true });
+    expect(requests[3]!.body).toEqual({ name: "Reference ID", regex: null, type: "cpf" });
     expect(new URL(requests[4]!.url).search).toBe("");
     expect(new Headers(requests[4]!.init.headers).get("x-api-key")).toBe("test-key");
     expect(requests[5]!.body).toEqual([{ field_id: "field 1", value: "abc" }]);
@@ -1511,4 +1512,65 @@ it("accepts virtual defaults, Unix expiry and collect signers inferred from fiel
     { signers, expires_at: 0, max_total_credits: null },
     { method: "collect", entries, expires_at: null },
   ]);
+});
+
+it("files and unfiles a template and preserves role capacities for pricing and creation", async () => {
+  const { client, requests } = makeClient([{ team_id: "team" }, { team_id: null }], "access");
+  expect((await client.templates.setTeam("a/b", "t?", "team")).team_id).toBe("team");
+  expect((await client.templates.setTeam("a/b", "t?", null)).team_id).toBeNull();
+  const role = { role_id: "r", sign_as: "Witness" as const };
+  await client.templates.estimateCost("a", "t", [role]);
+  await client.templates.instantiate("a", "t", { signers: [{ ...role, id: "s" }], expires_at: 0 });
+  for (const request of requests.slice(0, 2)) {
+    expect(request.method).toBe("PUT");
+    expect(new URL(request.url).pathname).toBe("/v1/accounts/a%2Fb/templates/t%3F/team");
+    expect(new Headers(request.init.headers).get("authorization")).toBe("Bearer access");
+  }
+  expect(requests.map((r) => r.body)).toEqual([
+    { team_id: "team" }, { team_id: null }, { signers: [role] }, { signers: [{ ...role, id: "s" }], expires_at: 0 },
+  ]);
+});
+
+it("keeps the same contact in two capacities through estimate, scheduling and placement", async () => {
+  const { client, requests } = makeClient();
+  const signers = (["Sign", "Witness"] as const).map((sign_as) => ({ id: "s", sign_as, step: 1, embedded: false }));
+  const entries = [{ page_id: "p", fields: signers.map(({ sign_as }, left) => ({
+    signer_id: "s", sign_as, field_id: "f", display_settings: { left, top: 0, width: 1, height: 1, fontSize: 8 },
+  })) }];
+  const input = { method: "collect" as const, signers, entries };
+  await client.assignments.estimateCost("d", input);
+  await client.assignments.create("d", { ...input, require_scroll_to_end: true });
+  await client.assignments.schedule("d", { ...input, send_at: 2000000000, require_scroll_to_end: false });
+  await client.assignments.resetExpiration("d", "a", 0);
+  await expect(client.assignments.resetExpiration("d", "a", NaN)).rejects.toThrow(ConfigurationError);
+  expect(requests.map((r) => r.body)).toEqual([
+    input, { ...input, require_scroll_to_end: true }, { ...input, send_at: 2000000000, require_scroll_to_end: false },
+    { expires_at: 0 },
+  ]);
+});
+
+it("only declares scrolling explicitly and preserves checkbox, numeric and optional values", async () => {
+  const { client, requests } = makeClient([{ require_scroll_to_end: true }]);
+  const context = await client.signature.signContext("code", { expand: ["envelope", "require_scroll_to_end"] });
+  expect(context.require_scroll_to_end).toBe(true);
+  expect(new URL(requests[0]!.url).searchParams.get("expand")).toBe("envelope,require_scroll_to_end");
+  const entries = [false, 0, null, "Yes"].map((value, i) => ({ pageId: "p", itemId: String(i), fieldId: String(i), value }));
+  await client.signature.sign("d", "a", "code", entries);
+  await client.assignments.sign("d", "a", "code", [], { scrolled_to_end: true });
+  await client.signature.signMultiple("code", ["d"], { scrolled_to_end: false });
+  await expect(client.signature.signMultiple("code", ["d"], { scrolled_to_end: "yes" as never })).rejects.toThrow(ConfigurationError);
+  expect(requests[1]!.body).toEqual(entries);
+  expect(requests[3]!.body).toEqual({ document_ids: ["d"] });
+  expect(requests.map(({ url }) => new URL(url).searchParams.get("scrolled_to_end"))).toEqual([null, null, "true", "false"]);
+  for (const { init } of requests) expect(new Headers(init.headers).has("x-api-key")).toBe(false);
+});
+
+it("sends choice field options and workspace MFA only on the applicable operations", async () => {
+  const input = { name: "Plan", type: "choice", choices: ["Monthly", "Yearly"], display: "radio" as const, is_required: false };
+  const { client, requests } = makeClient([input]);
+  expect((await client.fields.create("a", input)).choices).toEqual(input.choices);
+  await client.fields.update("a", "f", { display: null, is_required: true });
+  await client.accounts.update("a", { require_mfa: false });
+  await client.accounts.create({ name: "Workspace", require_mfa: true } as never);
+  expect(requests.map((r) => r.body)).toEqual([input, { display: null, is_required: true }, { require_mfa: false }, { name: "Workspace" }]);
 });

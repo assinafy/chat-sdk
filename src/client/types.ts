@@ -46,6 +46,7 @@ export type NotificationSenderType = "User" | "Account" | (string & {});
 
 /** Workspace identity. Before first save even the address fields are null. */
 export interface AccountIdentity {
+  resource?: string;
   id: string | null;
   name: string | null;
   taxpayer_id: string | null;
@@ -81,6 +82,7 @@ export interface UpdateAccountIdentityInput {
 
 /** Team members share documents unless visibility is restricted to their senders. */
 export interface Team {
+  resource?: string;
   id: string;
   name: string;
   visibility: "team" | "sender";
@@ -122,6 +124,7 @@ export interface Account {
   is_delete_allowed?: boolean;
   /** Plan limits, returned by `accounts.get` only. */
   limits?: { webhook_endpoints?: number; [key: string]: unknown };
+  require_mfa?: boolean;
   signing_features?: {
     DigitalCertificate: boolean;
     VerificationIdDocumentFaceMatchBasic: boolean;
@@ -129,6 +132,7 @@ export interface Account {
     /** @deprecated Legacy flag omitted from the published signing feature set. */
     VerificationBypass?: boolean;
     Embed: boolean;
+    Teams: boolean;
   };
   created_at: string;
 }
@@ -149,6 +153,8 @@ export interface CreateAccountInput {
 
 /** Update-account request. */
 export interface UpdateAccountInput {
+  /** Owner setting for first-party logins. Enabling requires MFA on the owner account. */
+  require_mfa?: boolean;
   name?: string;
   notification_sender_type?: NotificationSenderType;
 }
@@ -197,9 +203,9 @@ export interface LoginInput {
 }
 
 /** Account summary embedded in authentication responses. */
-export interface AuthAccount {
-  id: string;
-  name: string;
+export interface AuthAccount extends Pick<Account,
+  "resource" | "id" | "name" | "primary_color" | "secondary_color" | "notification_sender_type" | "require_mfa"
+> {
   roles: string[];
   is_delete_allowed: boolean;
   created_at: string;
@@ -220,6 +226,8 @@ export interface LoginResponse {
  * minutes; it is single-use.
  */
 export interface MfaChallenge {
+  mfa_required: true;
+  methods: string[];
   mfa_token: string;
 }
 
@@ -337,11 +345,7 @@ export interface AuthenticatedUser {
   government_id: string | null;
   is_email_verified: boolean;
   has_accepted_terms: boolean;
-  /**
-   * Whether the user has a password set (`false` for social-login-only
-   * accounts). Returned by the API but absent from the published `AuthUser`
-   * schema, so it is typed optional.
-   */
+  is_mfa_enabled?: boolean;
   is_password_set?: boolean;
   created_at: string;
   to_be_deleted_at: string | null;
@@ -788,6 +792,10 @@ export interface SendPublicTokenResult {
 
 /** Workspace tag. */
 export interface Tag {
+  in_use?: boolean;
+  documents_count?: number;
+  templates_count?: number;
+  default_for_templates_count?: number;
   resource?: string;
   id: string;
   name: string;
@@ -819,6 +827,7 @@ export type UpdateTagInput = Partial<CreateTagInput>;
 
 /** Template object. */
 export interface Template {
+  team_id?: string | null;
   resource?: string;
   id: string;
   name: string;
@@ -828,7 +837,7 @@ export interface Template {
   pages?: TemplatePage[];
   roles?: TemplateRole[];
   tags?: Tag[];
-  default_document_tags?: Array<Pick<Tag, "id" | "name">>;
+  default_document_tags?: Array<Pick<Tag, "id" | "name" | "color">>;
   created_at?: string;
   updated_at?: string;
 }
@@ -867,6 +876,7 @@ export interface TemplateRole {
 }
 
 interface TemplateSignerOptions {
+  sign_as?: SignerCapacity | null;
   /** Use a short-lived iframe session; no signing URL is returned for this signer. */
   embedded?: boolean;
   step?: number;
@@ -899,6 +909,7 @@ export type TemplateSignerInput =
 
 /** Signer pricing input for the template estimate endpoint. */
 export interface TemplateCostSignerInput {
+  sign_as?: SignerCapacity | null;
   role_id: string;
   verification_method?: VerificationMethod;
   notification_methods?: NotificationMethod[];
@@ -920,7 +931,7 @@ export interface CreateDocumentFromTemplateInput {
   editor_fields?: TemplateEditorFieldInput[] | Record<string, unknown>;
   name?: string;
   message?: string;
-  expires_at?: string;
+  expires_at?: string | number | null;
   /** Tag names merged with the template defaults; missing names are created. */
   tags?: string[];
 }
@@ -1013,6 +1024,8 @@ export interface AssignmentSignerInput {
 
 /** One field placement inside a collect assignment entry. */
 export interface AssignmentFieldInput {
+  /** Required per field for a contact signing in two capacities. */
+  sign_as?: SignerCapacity;
   signer_id: string;
   field_id: string;
   display_settings: DisplaySettings;
@@ -1025,6 +1038,8 @@ export interface AssignmentEntryInput {
 }
 
 interface CreateAssignmentOptions {
+  /** Require an explicit scroll declaration at signing time. */
+  require_scroll_to_end?: boolean | null;
   /** Maximum credits to charge; 409 CreditCeilingExceeded refuses the whole request. */
   max_total_credits?: number | null;
   message?: string;
@@ -1069,14 +1084,7 @@ export type CreateAssignmentInput = CreateAssignmentOptions & (
 );
 
 /** Per-signer input accepted by assignment cost estimation (no signer ID needed). */
-export interface EstimateAssignmentSignerInput {
-  /** Capacity validated with the assignment request. */
-  sign_as?: SignerCapacity | null;
-  /** @deprecated Signer ids do not affect cost and are not sent. */
-  id?: string;
-  verification_method?: VerificationMethod;
-  notification_methods?: NotificationMethod[];
-}
+export type EstimateAssignmentSignerInput = Partial<AssignmentSignerInput>;
 
 /** Request accepted by the assignment cost-estimate endpoint. */
 export interface EstimateAssignmentCostInput {
@@ -1131,7 +1139,7 @@ export interface SignFieldEntry {
   itemId: string;
   fieldId: string;
   pageId: string;
-  value: string;
+  value?: string | number | boolean | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -1140,6 +1148,8 @@ export interface SignFieldEntry {
 
 /** Workspace field definition. */
 export interface FieldDefinition {
+  choices?: string[];
+  display?: "menu" | "radio";
   resource?: string;
   id: string;
   name: string;
@@ -1165,20 +1175,14 @@ export interface CreateFieldInput {
   name: string;
   regex?: string | null;
   is_required?: boolean;
-  /** @deprecated Not part of the create operation; ignored. Use update after creation. */
+  /** For choice fields, 2–20 distinct options. */
+  choices?: string[];
+  display?: FieldDefinition["display"] | null;
   is_active?: boolean;
 }
 
 /** Field-definition update request. */
-export interface UpdateFieldInput {
-  /** @deprecated Not part of the update operation; ignored. */
-  type?: string;
-  name?: string;
-  regex?: string | null;
-  /** @deprecated Not part of the update operation; ignored. */
-  is_required?: boolean;
-  is_active?: boolean;
-}
+export type UpdateFieldInput = Partial<CreateFieldInput>;
 
 /** Supported field type. */
 export interface FieldType {
@@ -1725,6 +1729,7 @@ export interface SigningDocument extends Partial<Pick<Document,
     notification_methods: NotificationMethod[] | null;
     completed: boolean;
   };
+  require_scroll_to_end?: boolean;
   is_signer_access_closed: boolean;
   certified_copy: CertifiedCopyAvailability;
 }

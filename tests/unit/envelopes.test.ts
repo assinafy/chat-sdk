@@ -19,7 +19,7 @@ function setup(data: unknown = [], status = 200) {
 
 const input: CreateEnvelopeInput = {
   name: "Service contract", message: null, max_total_credits: 0, reminder: "weekly",
-  signers: [{ id: "signer", verification_method: "Email", notification_methods: ["Email"], embedded: false }],
+  signers: [{ id: "signer", verification_method: "Email", notification_methods: ["Email"], sign_as: "Witness", embedded: false }],
   documents: [{ id: "doc", method: "virtual", signer_ids: ["signer"], expires_at: null, copy_receiver_ids: [] }],
 };
 
@@ -73,7 +73,7 @@ describe("EnvelopesResource", () => {
     const { resource, fetch } = setup({ id: "env" });
     const display = { left: 0, top: 0, width: 30, height: 20, fontSize: 12, fontFamily: "Arial", backgroundColor: "#ffffff" };
     const entries = [{ page_id: "page", fields: [{ signer_id: "signer", field_id: "field", display_settings: display }] }];
-    const extended = [{ ...entries[0]!, ignored: true, fields: [{ ...entries[0]!.fields[0]!, ignored: true, display_settings: { ...display, ignored: true } }] }];
+    const extended = [{ ...entries[0]!, ignored: true, fields: [{ ...entries[0]!.fields[0]!, ignored: true, sign_as: "Witness" as const, display_settings: { ...display, ignored: true } }] }];
     const document = { id: "doc", method: "collect" as const, entries: extended, signer_ids: ["signer"], expires_at: 0 };
     await resource.create("account", { ...input, documents: [document] });
     await resource.addDocument("account/a", "env/b", { ...document, max_total_credits: 0 });

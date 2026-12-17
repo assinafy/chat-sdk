@@ -38,12 +38,11 @@ export class FieldsResource {
 
   /**
    * `POST /accounts/{accountId}/fields` — create a field definition.
-   * Request sent: `{ name, type, regex?, is_required? }`. Response:
+   * Request sent: `{ name, type, choices?, display?, regex?, is_required?, is_active? }`. Response:
    * {@link FieldDefinition}.
    */
   async create(accountId: string, input: CreateFieldInput): Promise<FieldDefinition> {
-    const { name, type, regex, is_required } = input;
-    return this.http.post<FieldDefinition>(paths.collection(accountId), { name, type, regex, is_required });
+    return this.http.post<FieldDefinition>(paths.collection(accountId), fieldBody(input));
   }
 
   /**
@@ -66,12 +65,11 @@ export class FieldsResource {
 
   /**
    * `PUT /accounts/{accountId}/fields/{fieldId}` — update a field definition.
-   * Request sent: `{ name?, regex?, is_active? }`; omitted fields are left
+   * Request sent: `{ name?, type?, choices?, display?, regex?, is_required?, is_active? }`; omitted fields are left
    * unchanged. Response: {@link FieldDefinition}.
    */
   async update(accountId: string, fieldId: string, input: UpdateFieldInput): Promise<FieldDefinition> {
-    const { name, regex, is_active } = input;
-    return this.http.put<FieldDefinition>(paths.item(accountId, fieldId), { name, regex, is_active });
+    return this.http.put<FieldDefinition>(paths.item(accountId, fieldId), fieldBody(input));
   }
 
   /** `DELETE /accounts/{accountId}/fields/{fieldId}` — the API rejects fields already used by documents. */
@@ -115,4 +113,8 @@ export class FieldsResource {
   listTypes(): Promise<FieldType[]> {
     return this.http.get<FieldType[]>(paths.types());
   }
+}
+
+function fieldBody({ name, type, choices, display, regex, is_required, is_active }: UpdateFieldInput) {
+  return { name, type, choices, display, regex, is_required, is_active };
 }

@@ -1,6 +1,6 @@
 # Assinafy v1 API operation index
 
-This index lists the 162 published Assinafy v1 operations, their SDK methods, request and
+This index lists the 164 published Assinafy v1 operations, their SDK methods, request and
 response documentation, and authentication mode. Paths include the `/v1`
 prefix; SDK resource methods use a `baseUrl` that already contains it.
 
@@ -34,13 +34,13 @@ Authentication labels:
 | Fields | 8 |
 | OAuth | 4 |
 | Signers | 5 |
-| Signing | 26 |
+| Signing | 27 |
 | Tags | 4 |
-| Teams | 11 |
+| Teams | 12 |
 | Templates | 1 |
 | Users | 6 |
 | Webhooks | 15 |
-| **Total** | **162** |
+| **Total** | **164** |
 
 ## Operations
 
@@ -209,6 +209,7 @@ it at the host root. The SDK derives that origin from the configured `baseUrl`.
 | PUT | `/v1/accounts/{accountId}/members/{userId}/credentials` | `client.teams.updateMemberCredentials` | [Request](API_REFERENCE.md#teams-update-member-credentials) | [Unwrapped response](API_REFERENCE.md#member-permissions) | Bearer / API key (owner only, no OAuth) |
 | PUT | `/v1/documents/{documentId}/team` | `client.documents.setTeam` | [Request](API_REFERENCE.md#documents-set-team) | [Unwrapped response](API_REFERENCE.md#document-response) | Bearer / API key |
 | PUT | `/v1/accounts/{accountId}/envelopes/{envelopeId}/team` | `client.envelopes.setTeam` | [Request](API_REFERENCE.md#envelopes-set-team) | [Unwrapped response](API_REFERENCE.md#envelope-response) | Bearer / API key |
+| PUT | `/v1/accounts/{accountId}/templates/{templateId}/team` | `client.templates.setTeam` | [Request](API_REFERENCE.md#templates-set-team) | [Unwrapped response](API_REFERENCE.md#template-response) | Bearer / API key |
 
 ### Templates
 
@@ -254,11 +255,8 @@ One SDK method reaches a template endpoint the OpenAPI document does not list:
   It returns the same [`Template`](API_REFERENCE.md#template-response) shape as the list operation plus `default_document_tags` and the full page, field, and role layout.
   See [`templates.get`](API_REFERENCE.md#templates-get) for its request and response.
 
-The endpoint is live on the production and sandbox hosts and is exercised by the
-repository's integration suite, but because it is absent from the OpenAPI
-document it carries no published compatibility guarantee. Applications that need
-a strictly documented surface can read the same fields from
-[`templates.list`](API_REFERENCE.md#templates-list).
+The detail endpoint carries no published compatibility guarantee.
+[`templates.list`](API_REFERENCE.md#templates-list) omits `default_document_tags`.
 
 ### Authentication compatibility
 
@@ -290,13 +288,10 @@ them from that common contract, and only when the caller supplies them:
 | --- | --- |
 | `client.tags.list` | `sort`, `page`, `per-page` |
 | `client.signers.list` | `sort` |
-| `client.templates.list` | `sort` |
 | `client.signature.listDocuments`, `client.signature.listDocumentsAsWorkspace` | `search`, `sort` |
 
-No other undeclared parameter or body field is sent. Deprecated SDK inputs that
-have no counterpart in an operation (for example `status`/`tags` on the
-template and signer-document lists, `tags` on upload, or `is_active` on field
-creation) are ignored rather than forwarded.
+The SDK omits deprecated signer-document filters and upload tags.
+Template lists accept `status`, `tags` and `sort` directly.
 
 ## Signer access codes
 
@@ -375,6 +370,7 @@ for signing-method restrictions and the lifecycle through certification.
 | GET | `/v1/sign/logo` | `client.signature.downloadLogo` | [Request](API_REFERENCE.md#signature-download-logo) | [Response](API_REFERENCE.md#signature-download-logo) | Signer access code |
 | POST | `/v1/sign/certified-copy` | `client.signature.sendCertifiedCopy` | [Request](API_REFERENCE.md#signature-send-certified-copy) | [Response](API_REFERENCE.md#signature-send-certified-copy) | Signer access code |
 | GET | `/v1/signers/downloads/{token}` | `client.signature.downloadCertifiedCopy` | [Request](API_REFERENCE.md#signature-download-certified-copy) | [Response](API_REFERENCE.md#signature-download-certified-copy) | Public |
+| GET | `/v1/signers/downloads/{token}/pades` | `client.signature.downloadCertifiedCopy(token, "pades")` | [Request](API_REFERENCE.md#signature-download-certified-copy) | [PDF](API_REFERENCE.md#signature-download-certified-copy) | Public |
 | POST | `/v1/signers/downloads/{token}/resend` | `client.signature.resendCertifiedCopy` | [Request](API_REFERENCE.md#signature-resend-certified-copy) | [Response](API_REFERENCE.md#signature-resend-certified-copy) | Public |
 | POST | `/v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/test` | `client.webhooks.testEndpoint` | [Request](API_REFERENCE.md#webhooks-test-endpoint) | [Response](API_REFERENCE.md#webhooks-test-endpoint) | Bearer / API key |
 

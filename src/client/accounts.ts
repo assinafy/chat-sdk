@@ -97,8 +97,8 @@ export class AccountsResource {
 
   /** Update a workspace account's profile. */
   async update(accountId: string, input: UpdateAccountInput): Promise<Account> {
-    const { name, notification_sender_type } = input;
-    return this.http.put<Account>(paths.item(accountId), { name, notification_sender_type });
+    const { name, notification_sender_type, require_mfa } = input;
+    return this.http.put<Account>(paths.item(accountId), { name, notification_sender_type, require_mfa });
   }
 
   /**

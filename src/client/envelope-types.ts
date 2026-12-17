@@ -5,6 +5,7 @@ import type {
   AutomaticReminder,
   NotificationMethod,
   SigningUrl,
+  SignerCapacity,
   VerificationMethod,
 } from "./types.js";
 
@@ -14,6 +15,7 @@ export interface EnvelopeSignerInput {
   verification_method?: VerificationMethod;
   notification_methods?: NotificationMethod[];
   embedded?: boolean;
+  sign_as?: SignerCapacity | null;
 }
 
 /** An uploaded, metadata-ready document and its envelope signer bindings. */

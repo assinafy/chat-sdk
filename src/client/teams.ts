@@ -36,8 +36,8 @@ export class TeamsResource {
     return this.http.delete(withQuery(paths.item(accountId, teamId), { team_id: destinationTeamId }));
   }
 
-  /** Move all documents and envelopes without changing schedules. Null makes them workspace-wide. */
-  move(accountId: string, teamId: string, destinationTeamId: string | null): Promise<{ documents: number; envelopes: number }> {
+  /** Move all documents, envelopes and templates without changing schedules. Null makes them workspace-wide. */
+  move(accountId: string, teamId: string, destinationTeamId: string | null): Promise<{ documents: number; envelopes: number; templates: number }> {
     return this.http.put(`${paths.item(accountId, teamId)}/move`, { team_id: destinationTeamId });
   }
 
