@@ -89,7 +89,7 @@ describe("renderers", () => {
     const out = renderMarkdown(sample);
     expect(out).toContain("## Doc");
     expect(out).toContain("[Sign](https://example.com/sign)");
-    expect(out).toContain("- [x] Alice <a@x>");
+    expect(out).toContain("- [x] Alice \\<a@x\\>");
   });
 
   it("renders html with escaping", () => {
@@ -194,7 +194,11 @@ describe("renderers", () => {
       Text("**kept**"),
     ] }));
     expect(markdown).toContain(`Status: \`x${link}\``);
-    expect(markdown).not.toContain("<img");
+    expect(markdown).not.toMatch(/(?<!\\)<img/);
+    const signer = renderMarkdown(Card({ children: [
+      SignerStatus([{ name: "Name\r# Title", email: "javascript:alert(1)", completed: true }]),
+    ] }));
+    expect(signer).toBe("- [x] Name<br># Title \\<javascript:alert(1)\\>");
     expect(markdown).not.toContain("<b>");
     expect(markdown.match(/(?<!\\)\[open\]\(/g)).toHaveLength(1); // inside the status code span
     expect(markdown.match(/\\\[open\\\]\(/g)).toHaveLength(4);

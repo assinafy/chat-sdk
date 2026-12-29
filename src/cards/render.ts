@@ -124,7 +124,7 @@ function renderElementMarkdown(el: CardElement): string {
         .join("\n");
     case "signer-status":
       return el.signers
-        .map((s) => `- [${s.completed ? "x" : " "}] ${escapeMarkdown(s.name)}${s.email ? ` <${s.email.replace(/[<>\s]/g, "")}>` : ""}`)
+        .map((s) => `- [${s.completed ? "x" : " "}] ${escapeMarkdown(`${s.name}${s.email ? ` <${s.email}>` : ""}`)}`)
         .join("\n");
   }
 }
@@ -134,7 +134,7 @@ function renderElementMarkdown(el: CardElement): string {
  * Newlines become `<br>` (the only line-break GFM honors inside a cell).
  */
 function escapeMarkdown(value: string): string {
-  return value.replace(/[\\`*_~[\]<>|]/g, "\\$&").replace(/\r?\n/g, "<br>");
+  return value.replace(/[\\`*_~[\]<>|]/g, "\\$&").replace(/\r\n?|\n/g, "<br>");
 }
 
 function alignTo(a: "left" | "center" | "right" | undefined): string {
