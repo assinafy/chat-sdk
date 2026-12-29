@@ -184,6 +184,23 @@ describe("renderers", () => {
     expect(md).toContain("| 1 | 2 |");
   });
 
+  it("escapes markdown in document, signer, field, option and cell data", () => {
+    const link = "[open](https://evil.example)";
+    const markdown = renderMarkdown(Card({ children: [
+      DocumentPreview({ documentId: "d", name: link, status: `x\`${link}` }),
+      SignerStatus([{ name: `!${link}`, email: "a@example.test><img src=x>", completed: false }]),
+      Fields([{ label: "Name", value: `<b>${link}</b>` }]),
+      Table({ headers: ["Name"], rows: [[link]] }),
+      Text("**kept**"),
+    ] }));
+    expect(markdown).toContain(`Status: \`x${link}\``);
+    expect(markdown).not.toContain("<img");
+    expect(markdown).not.toContain("<b>");
+    expect(markdown.match(/(?<!\\)\[open\]\(/g)).toHaveLength(1); // inside the status code span
+    expect(markdown.match(/\\\[open\\\]\(/g)).toHaveLength(4);
+    expect(markdown).toContain("**kept**");
+  });
+
   it("escapes pipes and newlines in markdown table cells", () => {
     const t = Card({
       children: [Table({ headers: ["A|x", "B"], rows: [["line1\nline2", "a | b"]] })],

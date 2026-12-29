@@ -1,5 +1,6 @@
 /** An exact origin allowed to host the workspace's signing iframe. */
 export interface EmbedOrigin {
+  resource?: string;
   id: string;
   origin: string;
   created_at: string;

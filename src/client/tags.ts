@@ -5,8 +5,8 @@
  */
 
 import { withQuery, type HttpClient } from "./http.js";
-import { pageQuery } from "./internal.js";
-import type { CreateTagInput, ListTagsQuery, Page, Tag, UpdateTagInput } from "./types.js";
+import { csv, idempotencyHeaders, pageQuery } from "./internal.js";
+import type { CreateTagInput, IdempotencyOptions, ListTagsQuery, Page, Tag, TagExpansion, UpdateTagInput } from "./types.js";
 
 /** `DELETE /accounts/{accountId}/tags/{tagId}` response. */
 export interface DeleteTagResult { deleted: boolean }
@@ -23,30 +23,31 @@ const paths = {
     `/accounts/${encodeURIComponent(accountId)}/documents/${encodeURIComponent(documentId)}/tags/${encodeURIComponent(tagId)}`,
 };
 
-/** Workspace tags and their attachment to documents (`client.tags`). Document-tag operations take tag ids. */
+/** Workspace tags and their attachment to documents (`client.tags`). Attach by tag name; detach by tag id. */
 export class TagsResource {
   constructor(private readonly http: HttpClient) {}
 
   /**
    * `GET /accounts/{accountId}/tags` — query `search` (a string argument is
-   * shorthand for it), `sort`, `page`, `per-page`. Response: `Page<Tag>`
-   * (`{ resource, id, name, color, created_at, updated_at }`).
+   * shorthand for it), `expand`, `sort`, `page`, `per-page`. Response: `Page<Tag>`
+   * (`{ resource, id, name, color, created_at, updated_at }` plus the expanded counts).
    */
   async list(accountId: string, query: ListTagsQuery | string = {}): Promise<Page<Tag>> {
     const normalized = typeof query === "string" ? { search: query } : query;
     return this.http.getPage<Tag>(
       withQuery(paths.collection(accountId), {
         search: normalized.search,
+        expand: csv(normalized.expand),
         sort: normalized.sort,
         ...pageQuery(normalized.page, normalized.perPage),
       }),
     );
   }
 
-  /** `POST /accounts/{accountId}/tags` — request `{ name, color? }`; response: the new {@link Tag}. */
-  async create(accountId: string, input: CreateTagInput): Promise<Tag> {
+  /** `POST /accounts/{accountId}/tags` — request `{ name, color? }`; response: the new {@link Tag}. A key makes a manual retry return the original. */
+  async create(accountId: string, input: CreateTagInput, options: IdempotencyOptions = {}): Promise<Tag> {
     const { name, color } = input;
-    return this.http.post<Tag>(paths.collection(accountId), { name, color });
+    return this.http.post<Tag>(paths.collection(accountId), { name, color }, idempotencyHeaders(options));
   }
 
   /** `PUT /accounts/{accountId}/tags/{tagId}` — request `{ name?, color? }`; response: the {@link Tag}. */
@@ -69,26 +70,29 @@ export class TagsResource {
     );
   }
 
-  /** `GET /accounts/{accountId}/documents/{documentId}/tags` — the document's {@link Tag}s. */
-  listForDocument(accountId: string, documentId: string): Promise<Tag[]> {
-    return this.http.get<Tag[]>(paths.documentTags(accountId, documentId));
+  /** `GET /accounts/{accountId}/documents/{documentId}/tags` — the document's {@link Tag}s, with optional `expand` counts. */
+  async listForDocument(
+    accountId: string, documentId: string, query: { expand?: TagExpansion | TagExpansion[] } = {},
+  ): Promise<Tag[]> {
+    return this.http.get<Tag[]>(withQuery(paths.documentTags(accountId, documentId), { expand: csv(query.expand) }));
   }
 
   /**
    * `PUT /accounts/{accountId}/documents/{documentId}/tags` — replace the
-   * document's tags. Request `{ tags: tagIds }`; response: the resulting {@link Tag}s.
+   * document's tags. Request `{ tags: tagNames }`; response: the resulting {@link Tag}s.
+   * Send names, not ids: a name the workspace does not have becomes a new tag.
    */
-  setForDocument(accountId: string, documentId: string, tagIds: string[]): Promise<Tag[]> {
-    return this.http.put<Tag[]>(paths.documentTags(accountId, documentId), { tags: tagIds });
+  setForDocument(accountId: string, documentId: string, tagNames: string[]): Promise<Tag[]> {
+    return this.http.put<Tag[]>(paths.documentTags(accountId, documentId), { tags: tagNames });
   }
 
   /**
    * `POST /accounts/{accountId}/documents/{documentId}/tags` — attach tags
-   * without removing existing ones. Request `{ tags: tagIds }`; response: the
-   * document's {@link Tag}s.
+   * without removing existing ones. Request `{ tags: tagNames }`; response: the
+   * document's {@link Tag}s. Names work as in {@link setForDocument}.
    */
-  addToDocument(accountId: string, documentId: string, tagIds: string[]): Promise<Tag[]> {
-    return this.http.post<Tag[]>(paths.documentTags(accountId, documentId), { tags: tagIds });
+  addToDocument(accountId: string, documentId: string, tagNames: string[]): Promise<Tag[]> {
+    return this.http.post<Tag[]>(paths.documentTags(accountId, documentId), { tags: tagNames });
   }
 
   /** `DELETE /accounts/{accountId}/documents/{documentId}/tags/{tagId}` — response `{ detached }`. */

@@ -72,7 +72,7 @@ export { UsersResource } from "./users.js";
 export interface AssinafyClientOptions extends Omit<HttpClientOptions, "auth" | "baseUrl"> {
   /**
    * Base URL including version. Defaults to `https://api.assinafy.com.br/v1`
-   * (production). For sandbox use `https://sandbox.assinafy.com.br/v1`.
+   * (production). Set it to target another Assinafy environment.
    */
   baseUrl?: string;
   /** Long-lived API key. Mutually exclusive with `accessToken`. */

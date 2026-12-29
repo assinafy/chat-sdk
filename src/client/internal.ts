@@ -5,7 +5,7 @@
 
 import { ConfigurationError } from "./errors.js";
 import { withQuery, type HttpClient } from "./http.js";
-import type { AssignmentEntryInput } from "./types.js";
+import type { AssignmentEntryInput, IdempotencyOptions } from "./types.js";
 
 /**
  * Join an array of string values with `,` for query-parameter use, or pass a
@@ -40,13 +40,13 @@ export function toUploadBlob(
   return new Blob([toBlobPart(body)], { type });
 }
 
-/** Validate and encode the API's shared pagination parameters. */
-export function pageQuery(page?: number, perPage?: number): Record<string, number | undefined> {
+/** Validate and encode pagination. Lists accept 50 records a page unless the operation declares another maximum. */
+export function pageQuery(page?: number, perPage?: number, maxPerPage = 50): Record<string, number | undefined> {
   if (page !== undefined && (!Number.isInteger(page) || page < 1)) {
     throw new ConfigurationError("page must be a positive integer");
   }
-  if (perPage !== undefined && (!Number.isInteger(perPage) || perPage < 1 || perPage > 50)) {
-    throw new ConfigurationError("perPage must be an integer between 1 and 50");
+  if (perPage !== undefined && (!Number.isInteger(perPage) || perPage < 1 || perPage > maxPerPage)) {
+    throw new ConfigurationError(`perPage must be an integer between 1 and ${maxPerPage}`);
   }
   return { page, "per-page": perPage };
 }
@@ -88,16 +88,24 @@ export function anonymousTransport(http: HttpClient): HttpClient {
   return http.fork({ auth: { kind: "none" } });
 }
 
+/** Request headers for a guarded creation; no key sends no header. */
+export function idempotencyHeaders({ idempotencyKey }: IdempotencyOptions): { headers: Record<string, string> } {
+  return { headers: idempotencyKey === undefined ? {} : { "Idempotency-Key": idempotencyKey } };
+}
+
 /** Keep only declared page placements for assignments and envelope documents. */
 export function collectEntries(entries: AssignmentEntryInput[] | undefined, target: "assignment" | "envelope"): AssignmentEntryInput[] | undefined {
   return entries == null ? entries : entries.map(({ page_id, fields }) => ({
     page_id,
-    fields: fields == null ? fields : fields.map(({ signer_id, field_id, display_settings, sign_as }) => {
+    fields: fields == null ? fields : fields.map(({ signer_id, field_id, display_settings, field_name, field_required, sign_as }) => {
       if (display_settings != null) {
         const { left, top, width, height, fontSize, fontFamily, backgroundColor } = display_settings;
         display_settings = { left, top, width, height, fontSize, fontFamily, backgroundColor };
       }
-      return { signer_id, field_id, display_settings, sign_as: target === "assignment" ? sign_as : undefined };
+      return {
+        signer_id, field_id, display_settings, field_name, field_required,
+        sign_as: target === "assignment" ? sign_as : undefined,
+      };
     }),
   }));
 }

@@ -3,7 +3,7 @@
 This is the reference for the public surface of `@assinafy/chat-sdk`.
 The REST contracts follow the official OpenAPI document at
 [`https://api.assinafy.com.br/v1/docs/openapi.json`](https://api.assinafy.com.br/v1/docs/openapi.json)
-and all 164 published operations are indexed in the
+and all 175 published operations are indexed in the
 [API operation index](./API_COVERAGE.md).
 
 The client exposes the API operations plus pagination helpers, deprecated
@@ -83,7 +83,7 @@ assembled from the unwrapped array and `X-Pagination-*` headers:
 ```
 
 Pagination uses positive integer `page` values and `perPage` values from 1 to
-50. Promise-returning methods reject invalid arguments asynchronously, including
+50, or 100 for `accounts.listHiddenDocuments`. Promise-returning methods reject invalid arguments asynchronously, including
 pagination and assignment validation. The SDK rejects values outside those bounds before transport and encodes
 `perPage` as `per-page`.
 
@@ -115,9 +115,9 @@ codes, embed-session tokens and certified-copy download tokens in `path` are red
 `maxRetries` and `retryBaseDelayMs`, but only for safe `GET`, `HEAD`, and
 `OPTIONS` requests. Mutating requests are never retried by the transport. Use
 `onRateLimit` to receive parsed `X-Rate-Limit-*` metadata; observer exceptions
-are ignored so they cannot change a request result. A valid server
-`Retry-After` value overrides the client-generated 10-second backoff cap, up to
-the runtime's maximum timer delay. Aborting `RequestInit.signal` also cancels an
+are ignored so they cannot change a request result. A server `Retry-After` of up
+to 60 seconds replaces the client's own backoff. A longer one is not waited for:
+the request throws, with the delay in `retryAfterSeconds`. Aborting `RequestInit.signal` also cancels an
 active retry wait.
 
 ```ts
@@ -155,6 +155,56 @@ envelope rather than unwrapping it:
 ```
 
 Non-JSON error bodies are exposed as text; an unreadable body is `undefined`.
+A `400` about a field also lists it in `errors`, each entry with `field`, `code`
+(`Required`, `UnknownField`, `Invalid` or a contract code) and `message`.
+
+Branch on `body.code`, never on `message`, which is translated and may change:
+
+| Status | `code` | What to do |
+| --- | --- | --- |
+| 400 | `SignerDataUnconfirmed` | Confirm the signer's data with `signers.confirmDataForDocument`, then retry |
+| 400 | `EmailVerificationRequired`, `WhatsappVerificationRequired` | The signer enters their code first (`signature.verify`) |
+| 400 | `IdentityVerificationRequired` | The signer's identity check is not approved yet |
+| 400 | `DigitalCertificateRequired` | Send the certificate signer to the signing page |
+| 400 | `TermsNotAccepted` | Call `signature.acceptTerms` first |
+| 400 | `SignatureImageInvalid`, `SignatureImageBlank` | Upload another PNG or JPEG |
+| 400 | `SignatureMissing`, `InitialsMissing` | The signer creates the image with `signature.upload`, then retries |
+| 400 | `ScrollToEndRequired` | The signer or approver reaches the end of the document first |
+| 400 | `InsufficientDocuments`, `InsufficientCredits` | Buy documents or credits; do not retry |
+| 400 | `InvalidEmail` | Ask for another address |
+| 403 | `PlanRestricted`, `FreePlanSignerLimit` | Upgrade the plan or use fewer signers; do not retry |
+| 403 | `InsufficientScope` | Ask for consent again with the scope named in `wwwAuthenticate` |
+| 403 | `InactiveWorkspaceMember`, `UserInactive` | The member or user was deactivated |
+| 409 | `DocumentNotReady` | Still being prepared, reviewed or certificated: read its status |
+| 409 | `DocumentClosed`, `EnvelopeClosed` | Finished; do not retry |
+| 409 | `DocumentAssigned` | A guarded deletion found an assignment; nothing was deleted |
+| 409 | `EnvelopeOpen` | Cancel the envelope first |
+| 409 | `CreditCeilingExceeded` | Nothing was charged; estimate again |
+| 409 | `IdempotencyKeyInUse` | The first request is still running; retry in a moment |
+| 409 | `TagInUse` | Detach the tag or pass `force` |
+| 409 | `ContractChanged` | Read the contract again |
+| 409 | `OwnerMfaRequired` | Enable MFA on the owner's account first |
+| 429 | `FreePlanEmailLimit` | Wait for `retryAfterSeconds` |
+| 429 | `FreePlanEmailLimitExceeded` | Send to fewer signers at a time; do not retry |
+
+### Idempotent creation
+
+These methods accept a last argument `{ idempotencyKey }`, sent as the
+`Idempotency-Key` header: `accounts.create`, `documents.upload`,
+`fields.create`, `signers.create`, `tags.create`, `teams.create`,
+`assignments.create`, `envelopes.create` and `templates.instantiate`.
+
+```ts
+const idempotencyKey = crypto.randomUUID(); // store it with the operation
+const document = await client.documents.upload(accountId, input, { idempotencyKey });
+```
+
+Use a new value for each thing you mean to create. When a response is lost,
+repeating the call with the same key returns what the first request created, as
+it stands now, whatever the new body says. It sends and charges nothing again.
+A key is case-sensitive and an empty one counts as none. `409 IdempotencyKeyInUse`
+means the first request is still running; `404` means the original was deleted.
+An assignment key belongs to its document. The SDK never repeats a creation itself.
 
 ## Resource method index
 
@@ -172,15 +222,19 @@ created by `AssinafyClient`.
 | SDK method | HTTP operation | Auth | Request | Unwrapped SDK response |
 | --- | --- | --- | --- | --- |
 | <a id="accounts-list"></a>`accounts.list()` | `GET /accounts` | account | path/query only | [`Account[]`](#account-response) |
-| <a id="accounts-create"></a>`accounts.create(input)` | `POST /accounts` | account | [`CreateAccountInput`](#create-account-request) | [`Account`](#account-response) |
+| <a id="accounts-create"></a>`accounts.create(input, options?)` | `POST /accounts` | account | [`CreateAccountInput`](#create-account-request) | [`Account`](#account-response) |
 | <a id="accounts-get"></a>`accounts.get(accountId, query?)` | `GET /accounts/{accountId}` | account | optional [`expand: "signing_features"`](#workspace-features-and-usage) query | [`Account`](#account-response) |
 | <a id="accounts-update"></a>`accounts.update(accountId, input)` | `PUT /accounts/{accountId}` | account | [`UpdateAccountInput`](#update-account-request) | [`Account`](#account-response) |
 | <a id="accounts-remove"></a>`accounts.remove(accountId, options?)` | `DELETE /accounts/{accountId}` | account | [`DeleteAccountInput`](#delete-account-request) | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
 | <a id="accounts-get-theme"></a>`accounts.getTheme(accountId)` | `GET /accounts/{accountId}/theme` | account | path/query only | [`AccountTheme`](#account-theme-response) |
 | <a id="accounts-get-stats"></a>`accounts.getStats(accountId, query?)` | `GET /accounts/{accountId}/stats` | account | [`DocumentStatsQuery`](#document-stats-query) | [`DocumentStatsRow[]`](#document-stats-response) |
 | <a id="accounts-download-logo"></a>`accounts.downloadLogo(accountId)` | `GET /accounts/{accountId}/logo` | account | path/query only | native [`Response`](#unwrapped-json-pagination-raw-responses-and-void) |
-| <a id="accounts-upload-logo"></a>`accounts.uploadLogo(accountId, input)` | `POST /accounts/{accountId}/logo` | account | [`multipart/form-data`](#logo-upload-request) | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
+| <a id="accounts-upload-logo"></a>`accounts.uploadLogo(accountId, input)` | `POST /accounts/{accountId}/logo` | account | [`multipart/form-data`](#logo-upload-request) | [`AccountLogo`](#logo-upload-response) |
 | <a id="accounts-delete-logo"></a>`accounts.deleteLogo(accountId)` | `DELETE /accounts/{accountId}/logo` | account | path/query only | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
+| <a id="accounts-get-document-retention"></a>`accounts.getDocumentRetention(accountId)` | `GET /accounts/{accountId}/document-retention` | account, owner only, no OAuth | path/query only | [`DocumentRetentionSetting`](#document-retention) |
+| <a id="accounts-update-document-retention"></a>`accounts.updateDocumentRetention(accountId, input)` | `PUT /accounts/{accountId}/document-retention` | account, owner only, no OAuth | [`DocumentRetentionSetting`](#document-retention) | [`DocumentRetentionSetting`](#document-retention) |
+| <a id="accounts-list-hidden-documents"></a>`accounts.listHiddenDocuments(accountId, query?)` | `GET /accounts/{accountId}/document-retention/hidden` | account, owner only, no OAuth | optional `page`, `perPage` (1–100) | [`Page<HiddenDocument>`](#hidden-documents) |
+| <a id="accounts-restore-hidden-document"></a>`accounts.restoreHiddenDocument(accountId, documentId)` | `PUT /accounts/{accountId}/document-retention/hidden/{documentId}/restore` | account, owner only, no OAuth | path/query only | [`DocumentRetention`](#document-retention) |
 
 ### Authentication
 
@@ -281,7 +335,7 @@ it back, not only its `state`. `refreshToken` raises `OAuthError`
 | --- | --- | --- | --- | --- |
 | <a id="signers-list"></a>`signers.list(accountId, query?)` | `GET /accounts/{accountId}/signers` | account | [`ListSignersQuery`](#signer-list-query) | [`Page<Signer>`](#signer-response) |
 | <a id="signers-iterate"></a>`signers.iterate(accountId, query?)` | SDK paginator over signer list | account | [`ListSignersQuery`](#signer-list-query) | `AsyncIterableIterator<Signer>`; each item is [`Signer`](#signer-response) |
-| <a id="signers-create"></a>`signers.create(accountId, input)` | `POST /accounts/{accountId}/signers` | account | [`CreateSignerInput`](#create-signer-request) | [`Signer`](#signer-response) |
+| <a id="signers-create"></a>`signers.create(accountId, input, options?)` | `POST /accounts/{accountId}/signers` | account | [`CreateSignerInput`](#create-signer-request) | [`Signer`](#signer-response) |
 | <a id="signers-get"></a>`signers.get(accountId, signerId)` | `GET /accounts/{accountId}/signers/{signerId}` | account | path/query only | [`Signer`](#signer-response) |
 | <a id="signers-update"></a>`signers.update(accountId, signerId, input)` | `PUT /accounts/{accountId}/signers/{signerId}` | account | [`UpdateSignerInput`](#update-signer-request) | [`Signer`](#signer-response) |
 | <a id="signers-remove"></a>`signers.remove(accountId, signerId)` | `DELETE /accounts/{accountId}/signers/{signerId}` | account | path/query only | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
@@ -309,7 +363,7 @@ Contract state is independent of document signing. Reads need OAuth
 | <a id="documents-list"></a>`documents.list(accountId, query?)` | `GET /accounts/{accountId}/documents` | account | [`ListDocumentsQuery`](#document-list-query) | [`Page<Document>`](#document-response) |
 | <a id="documents-search"></a>`documents.search(accountId, query?)` | `GET /accounts/{accountId}/documents/search` | account | [`SearchDocumentsQuery`](#document-search-query) | [`Page<Document>`](#document-response) |
 | <a id="documents-iterate"></a>`documents.iterate(accountId, query?)` | SDK paginator over document list | account | [`ListDocumentsQuery`](#document-list-query) | `AsyncIterableIterator<Document>`; each item is [`Document`](#document-response) |
-| <a id="documents-upload"></a>`documents.upload(accountId, input)` | `POST /accounts/{accountId}/documents` | account | [`multipart/form-data`](#document-upload-request) | [`Document`](#document-response) |
+| <a id="documents-upload"></a>`documents.upload(accountId, input, options?)` | `POST /accounts/{accountId}/documents` | account | [`multipart/form-data`](#document-upload-request) | [`Document`](#document-response) |
 | <a id="documents-get"></a>`documents.get(documentId, query?)` | `GET /documents/{documentId}` | account or [signer code](#signer-document-access) | optional [`expand`](#document-expansions-renders-and-guarded-creation) query | [`Document`](#document-response) or [`SignerDocument`](#signer-document-access) |
 | <a id="documents-rename"></a>`documents.rename(documentId, name)` | `PATCH /documents/{documentId}` | account | [`{ name }`](#rename-document-request) | [`Document`](#document-response) |
 | <a id="documents-remove"></a>`documents.remove(documentId, options?)` | `DELETE /documents/{documentId}` | account | optional [`unassignedOnly`](#document-deletion-request) query | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
@@ -320,22 +374,24 @@ Contract state is independent of document signing. Reads need OAuth
 | <a id="documents-activities"></a>`documents.activities(documentId, query?)` | `GET /documents/{documentId}/activities` | account | `{ sort?, page?, perPage? }` | [`DocumentActivity[]`](#document-activity-response) |
 | <a id="documents-activities-page"></a>`documents.activitiesPage(documentId, query?)` | `GET /documents/{documentId}/activities` | account | `{ sort?, page?, perPage? }` | `Page<DocumentActivity>`; same activity payload with pagination |
 | <a id="documents-verify"></a>`documents.verify(signatureHash)` | `GET /documents/{documentSignatureHash}/verify` | public | path/query only | [`DocumentVerificationResult`](#document-verification-response) |
+| <a id="documents-get-retention"></a>`documents.getRetention(documentId)` | `GET /documents/{documentId}/retention` | account, owner only, no OAuth | path/query only | [`DocumentRetention`](#document-retention) |
+| <a id="documents-keep"></a>`documents.keep(documentId)` | `PUT /documents/{documentId}/retention/keep` | account, owner only, no OAuth | path/query only | [`DocumentRetention`](#document-retention) |
 | <a id="documents-public-get"></a>`documents.publicGet(documentId)` | `GET /public/documents/{documentId}` | public | path/query only | [`Document \| PublicDocument`](#public-document-response) |
 | <a id="documents-send-public-token"></a>`documents.sendPublicToken(documentId, input)` | `PUT /public/documents/{documentId}/send-token` | public | [`SendPublicTokenInput`](#send-public-token-request) | [`SendPublicTokenResult`](#send-public-token-response) |
 
 ### Tags
 
-Document-tag operations take tag **IDs**, not tag names.
+Attach tags to documents by **name**; detach them by ID.
 
 | SDK method | HTTP operation | Auth | Request | Unwrapped SDK response |
 | --- | --- | --- | --- | --- |
 | <a id="tags-list"></a>`tags.list(accountId, query?)` | `GET /accounts/{accountId}/tags` | account | [`ListTagsQuery`](#tag-list-query) | [`Page<Tag>`](#tag-response) |
-| <a id="tags-create"></a>`tags.create(accountId, input)` | `POST /accounts/{accountId}/tags` | account | [`CreateTagInput`](#create-tag-request) | [`Tag`](#tag-response) |
+| <a id="tags-create"></a>`tags.create(accountId, input, options?)` | `POST /accounts/{accountId}/tags` | account | [`CreateTagInput`](#create-tag-request) | [`Tag`](#tag-response) |
 | <a id="tags-update"></a>`tags.update(accountId, tagId, input)` | `PUT /accounts/{accountId}/tags/{tagId}` | account | [`UpdateTagInput`](#update-tag-request) | [`Tag`](#tag-response) |
 | <a id="tags-remove"></a>`tags.remove(accountId, tagId, options?)` | `DELETE /accounts/{accountId}/tags/{tagId}` | account | query [`force`](#delete-tag-request) | [`DeleteTagResult`](#tag-mutation-responses) |
-| <a id="tags-list-for-document"></a>`tags.listForDocument(accountId, documentId)` | `GET /accounts/{accountId}/documents/{documentId}/tags` | account | path/query only | [`Tag[]`](#tag-response) |
-| <a id="tags-set-for-document"></a>`tags.setForDocument(accountId, documentId, tagIds)` | `PUT /accounts/{accountId}/documents/{documentId}/tags` | account | [`{ tags: tagIds }`](#document-tags-request) | [`Tag[]`](#tag-response) |
-| <a id="tags-add-to-document"></a>`tags.addToDocument(accountId, documentId, tagIds)` | `POST /accounts/{accountId}/documents/{documentId}/tags` | account | [`{ tags: tagIds }`](#document-tags-request) | [`Tag[]`](#tag-response) |
+| <a id="tags-list-for-document"></a>`tags.listForDocument(accountId, documentId, query?)` | `GET /accounts/{accountId}/documents/{documentId}/tags` | account | optional [`expand`](#tag-list-query) | [`Tag[]`](#tag-response) |
+| <a id="tags-set-for-document"></a>`tags.setForDocument(accountId, documentId, tagNames)` | `PUT /accounts/{accountId}/documents/{documentId}/tags` | account | [`{ tags: tagNames }`](#document-tags-request) | [`Tag[]`](#tag-response) |
+| <a id="tags-add-to-document"></a>`tags.addToDocument(accountId, documentId, tagNames)` | `POST /accounts/{accountId}/documents/{documentId}/tags` | account | [`{ tags: tagNames }`](#document-tags-request) | [`Tag[]`](#tag-response) |
 | <a id="tags-remove-from-document"></a>`tags.removeFromDocument(accountId, documentId, tagId)` | `DELETE /accounts/{accountId}/documents/{documentId}/tags/{tagId}` | account | path/query only | [`DetachTagResult`](#tag-mutation-responses) |
 
 ### Templates
@@ -346,14 +402,14 @@ Document-tag operations take tag **IDs**, not tag names.
 | <a id="templates-set-team"></a>`templates.setTeam(accountId, templateId, teamId)` | `PUT /accounts/{accountId}/templates/{templateId}/team` | account, OAuth `templates:write` | [Destination](#filing-documents-and-envelopes) | [`Template`](#template-response) |
 | <a id="templates-get"></a>`templates.get(accountId, templateId)` | `GET /accounts/{accountId}/templates/{templateId}` (not in the published document — see [note](./API_COVERAGE.md#operation-outside-the-published-openapi-document)) | account | path/query only | [`Template`](#template-response) |
 | <a id="templates-instantiate"></a>`templates.instantiate(accountId, templateId, input, options?)` | `POST /accounts/{accountId}/templates/{templateId}/documents` | account | [`CreateDocumentFromTemplateInput`](#instantiate-template-request) | [`Document`](#document-response) |
-| <a id="templates-estimate-cost"></a>`templates.estimateCost(accountId, templateId, input)` | `POST /accounts/{accountId}/templates/{templateId}/documents/estimate-cost` | account | [`{ signers }`](#estimate-template-cost-request) | [`CostEstimate`](#cost-estimate-response) |
+| <a id="templates-estimate-cost"></a>`templates.estimateCost(accountId, templateId, input)` | `POST /accounts/{accountId}/templates/{templateId}/documents/estimate-cost` | account | [`EstimateTemplateCostInput`](#estimate-template-cost-request) | [`CostEstimate`](#cost-estimate-response) |
 
 ### Assignments
 
 | SDK method | HTTP operation | Auth | Request | Unwrapped SDK response |
 | --- | --- | --- | --- | --- |
 | <a id="assignments-list"></a>`assignments.list(query?)` | `GET /assignments` | account | [`ListAssignmentsQuery`](#assignment-list-query) | [`Page<Assignment>`](#assignment-response) |
-| <a id="assignments-create"></a>`assignments.create(documentId, input)` | `POST /documents/{documentId}/assignments` | account | [`CreateAssignmentInput`](#create-assignment-request) | [`Assignment`](#assignment-response) |
+| <a id="assignments-create"></a>`assignments.create(documentId, input, options?)` | `POST /documents/{documentId}/assignments` | account | [`CreateAssignmentInput`](#create-assignment-request) | [`Assignment`](#assignment-response) |
 | <a id="assignments-estimate-cost"></a>`assignments.estimateCost(documentId, input)` | `POST /documents/{documentId}/assignments/estimate-cost` | account | [`EstimateAssignmentCostInput`](#estimate-assignment-cost-request) | [`CostEstimate`](#cost-estimate-response) |
 | <a id="assignments-resend-to-signer"></a>`assignments.resendToSigner(documentId, assignmentId, signerId)` | `PUT /documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/resend` | account | path/query only | [`ResendNotificationResult`](#resend-response) |
 | <a id="assignments-estimate-resend-cost"></a>`assignments.estimateResendCost(documentId, assignmentId, signerId)` | `POST /documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/estimate-resend-cost` | account | path/query only | [`ResendCostEstimate`](#resend-cost-estimate-response) |
@@ -364,12 +420,14 @@ Document-tag operations take tag **IDs**, not tag names.
 | <a id="assignments-get-signer-identity-review"></a>`assignments.getSignerIdentityReview(documentId, assignmentId, signerId)` | `GET /documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification` | account | path/query only | [`SignerIdentityReview`](#signer-identity-review-response) |
 | <a id="assignments-download-signer-identity-review-image"></a>`assignments.downloadSignerIdentityReviewImage(documentId, assignmentId, signerId, name)` | `GET /documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification/images/{name}` | account | [`IdentityReviewImage`](#identity-review-image-request) | [`Response`](#identity-review-image-request) |
 | <a id="assignments-review-signer-identity"></a>`assignments.reviewSignerIdentity(documentId, assignmentId, signerId, input)` | `POST /documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification/review` | account | [`ReviewSignerIdentityInput`](#identity-review-decision-request) | [`SignerIdentityReview`](#signer-identity-review-response) |
+| <a id="assignments-preview-signer-replacement"></a>`assignments.previewSignerReplacement(documentId, signerId)` | `GET /documents/{documentId}/signers/{signerId}/replacement` | account, sender only, no OAuth | path/query only | [`SignerReplacementPreview`](#signer-replacement) |
+| <a id="assignments-replace-signer"></a>`assignments.replaceSigner(documentId, signerId, input)` | `POST /documents/{documentId}/signers/{signerId}/replacement` | account, sender only, no OAuth | [`ReplaceSignerInput`](#signer-replacement) | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
 
 ### Fields
 
 | SDK method | HTTP operation | Auth | Request | Unwrapped SDK response |
 | --- | --- | --- | --- | --- |
-| <a id="fields-create"></a>`fields.create(accountId, input)` | `POST /accounts/{accountId}/fields` | account | [`CreateFieldInput`](#create-field-request) | [`FieldDefinition`](#field-response) |
+| <a id="fields-create"></a>`fields.create(accountId, input, options?)` | `POST /accounts/{accountId}/fields` | account | [`CreateFieldInput`](#create-field-request) | [`FieldDefinition`](#field-response) |
 | <a id="fields-list"></a>`fields.list(accountId, query?)` | `GET /accounts/{accountId}/fields` | account | [`ListFieldsQuery`](#field-list-query) | [`Page<FieldDefinition>`](#field-response) |
 | <a id="fields-get"></a>`fields.get(accountId, fieldId)` | `GET /accounts/{accountId}/fields/{fieldId}` | account | path/query only | [`FieldDefinition`](#field-response) |
 | <a id="fields-update"></a>`fields.update(accountId, fieldId, input)` | `PUT /accounts/{accountId}/fields/{fieldId}` | account | [`UpdateFieldInput`](#update-field-request) | [`FieldDefinition`](#field-response) |
@@ -396,6 +454,9 @@ methods.
 | <a id="signature-start-identity-verification"></a>`signature.startIdentityVerification(accessCode, input)` | `POST /signers/identity-verification` | signer code | [`StartIdentityVerificationInput`](#start-identity-verification-request) | [`IdentityVerificationSession`](#identity-verification-session-response) |
 | <a id="signature-accept-terms"></a>`signature.acceptTerms(accessCode)` | `PUT /signers/accept-terms` | signer code | path/query only | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
 | <a id="signature-stop-reminders"></a>`signature.stopReminders(accessCode)` | `PUT /signers/stop-reminders` | signer code | path/query only | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
+| <a id="signature-get-workflow"></a>`signature.getWorkflow(accessCode)` | `GET /signers/workflow` | signer code | path/query only | [`SignerWorkflow`](#signer-workflow) |
+| <a id="signature-handoff"></a>`signature.handoff(accessCode, input)` | `POST /signers/handoff` | signer code | [`SignerHandoffInput`](#signer-handoff) | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
+| <a id="signature-approve"></a>`signature.approve(accessCode, options?)` | `POST /signers/approve` | signer code | [`{ scrolled_to_end? }`](#approvals) | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
 | <a id="signature-verify"></a>`signature.verify(accessCode, verificationCode)` | `POST /verify` | signer code | [`verification-code`](#verify-otp-request) | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
 | <a id="signature-upload"></a>`signature.upload(accessCode, image, contentType?, reuse?)` or `signature.upload(accessCode, type, image, contentType?, reuse?)` | `POST /signature` | signer code | [raw image + query](#signature-upload-request) | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
 | <a id="signature-download"></a>`signature.download(accessCode, type)` | `GET /signature/{signatureType}` | signer code | path/query only | native [`Response`](#unwrapped-json-pagination-raw-responses-and-void) |
@@ -449,17 +510,22 @@ response properties rather than returning them as `null`.
 ```json
 {
   "name": "Acme Brasil",
+  "primary_color": "2563EB",
+  "secondary_color": null,
   "notification_sender_type": "Account"
 }
 ```
 
-`notification_sender_type` is optional and accepts `"User"` or `"Account"`.
+Only `name` is required. `notification_sender_type` accepts `"User"` or
+`"Account"`. Colors are six hexadecimal digits without `#`, or null.
 
 #### Update account request
 
 ```json
 {
   "name": "Acme Brasil Ltda.",
+  "primary_color": "1D4ED8",
+  "secondary_color": null,
   "notification_sender_type": "User",
   "require_mfa": true
 }
@@ -584,6 +650,65 @@ await client.accounts.uploadLogo(accountId, {
   contentType: "image/png",
 });
 ```
+
+The API accepts PNG, JPEG and WebP images.
+
+#### Logo upload response
+
+```json
+{
+  "mime_type": "image/png",
+  "version": 3,
+  "updated_at": "2026-12-20T12:00:00Z"
+}
+```
+
+#### Document retention
+
+Owners on a plan with its own retention period can hide finished documents after
+3, 6, 12, 24 or 60 months. Request and response of the setting:
+
+```json
+{ "period": "P12M" }
+```
+
+`period` is `P3M`, `P6M`, `P12M`, `P24M`, `P60M` or null, which keeps every
+document. It also applies to documents that finished before it was set. Owners
+get an email seven days before a document is hidden. Thirty days after it is
+hidden, its files and its signers' data are erased; hash verification keeps
+answering with `erased_at`. Changing the period withdraws the hidings already
+announced. Drafts, documents still being signed or reviewed, documents in open
+envelopes and documents under contract tracking are never hidden.
+
+`documents.getRetention`, `documents.keep` and `accounts.restoreHiddenDocument`
+return the document's standing:
+
+```json
+{ "deletes_on": "2027-03-01", "kept": false }
+```
+
+`deletes_on` is the day the document is hidden, once announced, or null.
+`documents.keep` exempts a document from any period and withdraws an announced
+hiding. Without the plan feature these operations return `403 PlanRestricted`,
+except listing hidden documents and restoring one.
+
+#### Hidden documents
+
+`accounts.listHiddenDocuments(accountId, { page: 1, perPage: 100 })` lists the
+documents retention hid whose erasure has not started, newest first. They appear
+in no other list. Each `data` item is:
+
+```json
+{
+  "id": "doc_01J00000000000000000000000",
+  "name": "Contract.pdf",
+  "hidden_on": "2027-03-01",
+  "erases_on": "2027-03-31"
+}
+```
+
+`accounts.restoreHiddenDocument` brings one back and keeps it from then on. It
+returns `410` once the erasure started, and `404` for a document a member deleted.
 
 ### Authentication and user payloads
 
@@ -836,8 +961,9 @@ unwrapped response:
 #### Notification preferences
 
 The update request may contain any non-empty subset. The response always
-contains all thirteen settings. The four `Contract*` response properties are
-optional in the SDK type to preserve compatibility with older preference maps.
+contains all sixteen settings. `SignerEmailFailed`, the four `Contract*` and the two
+`PlanLimit*` properties are optional in the SDK type to preserve compatibility
+with older preference maps. The `PlanLimit*` notices are each owner's own choice.
 These personal settings are unavailable to third-party OAuth applications (`403`).
 
 ```json
@@ -851,10 +977,13 @@ These personal settings are unavailable to third-party OAuth applications (`403`
   "DocumentProcessingFailed": true,
   "TemplateProcessingFailed": true,
   "SignerWhatsappFailed": true,
+  "SignerEmailFailed": true,
   "ContractRenewalNotice": true,
   "ContractExpiring": true,
   "ContractExpired": true,
-  "ContractRenewed": true
+  "ContractRenewed": true,
+  "PlanLimitNear": true,
+  "PlanLimitReached": true
 }
 ```
 
@@ -1190,11 +1319,15 @@ reserved address above is documentation-only.
   "full_name": "Example Signer",
   "email": "signer@example.test",
   "whatsapp_phone_number": "+5511988888888",
-  "government_id": "12345678909"
+  "government_id": "12345678909",
+  "cancel_previous_links": true
 }
 ```
 
-All fields are optional. The API normalizes `government_id`; CNPJ may include letters.
+All fields are optional, and null clears `email`, `whatsapp_phone_number` or
+`government_id`. The API normalizes `government_id`; CNPJ may include letters.
+With a new email or number, `cancel_previous_links: true` also stops the links
+already sent that open a document without a code. Resend to deliver new ones.
 
 #### Confirm signer data request
 
@@ -1316,9 +1449,8 @@ API may add statuses.
 
 The SDK joins array-valued `status` and `tags` with commas and encodes
 `perPage` as `per-page`. The published sort fields are `name` and `updated_at`.
-`signature.listDocuments` and `listDocumentsAsWorkspace` accept the same object
-but send only `search`, `sort`, `envelope_id`, `page` and `per-page`; `status`, `method` and
-`tags` are not part of the signer-document operation and are ignored.
+`signature.listDocuments` and `listDocumentsAsWorkspace` accept the same object;
+the API ignores `tags` with a signer code.
 
 #### Document search query
 
@@ -1330,14 +1462,18 @@ but send only `search`, `sort`, `envelope_id`, `page` and `per-page`; `status`, 
     "pending_signature",
     "certificated"
   ],
+  "method": "virtual",
+  "tags": ["tag1", "tag2"],
+  "expand": "awaiting_certification",
   "page": 1,
   "perPage": 20,
-  "sort": "-created_at"
+  "sort": "-updated_at"
 }
 ```
 
 Search responses are compact `Document` objects and may omit expanded pages and
-assignment data.
+assignment data. `tags` takes tag IDs. `expand: "awaiting_certification"` adds
+that boolean, true while a document only waits to be certificated.
 
 #### Document upload request
 
@@ -1364,7 +1500,8 @@ await client.documents.upload(accountId, {
 ```
 
 The optional `team_id` text part restricts access at upload. The deprecated
-`tags` input is ignored. Attach tags with `tags.addToDocument`. Files larger than 25 MB are
+`tags` input is ignored. Attach tag names with `tags.addToDocument`. The API
+accepts PDF, DOC, DOCX and ODT. Files larger than 25 MB are
 rejected before transport; the API enforces the 2,000-page limit.
 
 #### Rename document request
@@ -1577,7 +1714,22 @@ activity-specific properties can grow without an SDK release.
       "document_id": "doc_01J00000000000000000000000",
       "signer_id": "sig_01J00000000000000000000000"
     },
-    "origin": { "ip": "203.0.113.10" },
+    "origin": {
+      "ip": "203.0.113.10",
+      "user-agent": "Example Browser",
+      "location": {
+        "city": "Florianópolis",
+        "region": "Santa Catarina",
+        "region_code": "SC",
+        "postal_code": "88000",
+        "country": "BR",
+        "continent": "SA",
+        "latitude": "-27.5945",
+        "longitude": "-48.5477",
+        "timezone": "America/Sao_Paulo",
+        "metro_code": "000"
+      }
+    },
     "actor": { "id": "sig_01J00000000000000000000000", "type": "signer" },
     "metadata": { "user_agent": "Example Browser" },
     "created_at": "2026-08-20T15:00:00Z"
@@ -1585,7 +1737,7 @@ activity-specific properties can grow without an SDK release.
 ]
 ```
 
-Activity fields are event-dependent. Unknown fields remain available on the raw
+Activity fields are event-dependent, and every `location` key is optional. Unknown fields remain available on the raw
 object.
 
 #### Document verification response
@@ -1600,6 +1752,7 @@ object.
   "signer_count": 2,
   "completed_count": 2,
   "completed_at": "2026-08-20T16:00:00Z",
+  "erased_at": null,
   "verified_at": "2026-08-20T16:05:00Z",
   "is_valid": true,
   "message": "Document signature is valid"
@@ -1608,7 +1761,8 @@ object.
 
 `agreement_code` is the code printed on the document certificate; some responses omit it. For an unknown/invalid hash, `id`, `agreement_code`,
 `status`, counts, and completion time may be `null`; inspect `is_valid` and
-`message`.
+`message`. Counts are also null when the sender hid the number of signers.
+`erased_at` is the day retention erased the document, which stays verifiable.
 
 #### Public document response
 
@@ -1667,6 +1821,7 @@ Some responses serialize `page_count` as a string (`"3"`).
 ```json
 {
   "search": "legal",
+  "expand": ["in_use", "documents_count", "templates_count", "default_for_templates_count"],
   "sort": "name",
   "page": 1,
   "perPage": 20
@@ -1674,7 +1829,8 @@ Some responses serialize `page_count` as a string (`"3"`).
 ```
 
 The string overload `tags.list(accountId, "legal")` is shorthand for
-`{ search: "legal" }`. When supplied, `sort`, `page`, and `perPage` are encoded
+`{ search: "legal" }`. `expand` adds the named usage fields to each tag, and
+`tags.listForDocument` accepts it too. When supplied, `sort`, `page`, and `perPage` are encoded
 as query parameters under the API's
 [common list parameters](./API_COVERAGE.md#common-list-parameters).
 
@@ -1710,16 +1866,17 @@ The SDK places `force` in the query string, not the body:
 
 #### Document tags request
 
-Both replace (`PUT`) and add (`POST`) use tag IDs:
+Both replace (`PUT`) and add (`POST`) use tag names, not IDs:
 
 ```json
 {
-  "tags": [
-    "tag_01J00000000000000000000000",
-    "tag_01J00000000000000000000001"
-  ]
+  "tags": ["Legal", "Finance"]
 }
 ```
+
+A name the workspace does not have becomes a new tag, so an ID sent here creates
+a tag named after it. Replacing with an empty list removes every tag from the
+document. `tags.removeFromDocument` takes the tag's ID.
 
 #### Tag response
 
@@ -1772,6 +1929,7 @@ Removing one tag from a document:
   "status": ["Ready", "Processing"],
   "tags": ["tag1", "tag2"],
   "sort": "-updated_at",
+  "expand": "default_document_tags",
   "page": 1,
   "perPage": 20
 }
@@ -1879,10 +2037,15 @@ properties.
   "message": "Please review and sign.",
   "expires_at": "2026-09-20T23:59:59Z",
   "tags": ["Legal"],
+  "require_signature_image": false,
+  "hide_signers": false,
+  "hide_signer_count": false,
   "max_total_credits": 0
 }
 ```
 
+An editor value is text, a number, or `true` for a checkbox. The last four
+settings work as in [assignment creation](#approvers-handoff-and-hidden-signers).
 `signers` is required. Each binding needs `role_id` and either an existing
 signer `id` or an `email`. Bind every role with `assignment_type: "Signer"`;
 `CopyReceiver` bindings are optional and `Editor` roles use `editor_fields`.
@@ -1909,10 +2072,14 @@ to set `Idempotency-Key`; see the [creation rules](#document-expansions-renders-
     {
       "role_id": "rol_01J00000000000000000000000",
       "sign_as": "Witness",
+      "step": 1,
       "verification_method": "Email",
-      "notification_methods": ["Email"]
+      "notification_methods": ["Email"],
+      "embedded": false
     }
-  ]
+  ],
+  "hide_signers": false,
+  "hide_signer_count": false
 }
 ```
 
@@ -2272,6 +2439,11 @@ Virtual signature request:
   ],
   "message": "Please sign by Friday.",
   "require_scroll_to_end": true,
+  "require_signature_image": true,
+  "approvers": [{ "id": "sig_01J00000000000000000000002", "verification_method": "Email" }],
+  "allow_handoff": true,
+  "hide_signers": true,
+  "hide_signer_count": false,
   "expires_at": "2026-09-20T23:59:59Z",
   "copy_receiver_ids": ["sig_01J00000000000000000000001"],
   "reminder": "weekly",
@@ -2300,6 +2472,8 @@ Collect assignment with a positioned field:
         {
           "signer_id": "sig_01J00000000000000000000000",
           "field_id": "fld_01J00000000000000000000000",
+          "field_name": "Job title",
+          "field_required": false,
           "display_settings": {
             "left": 120,
             "top": 300,
@@ -2347,6 +2521,69 @@ and cost estimation reject a non-virtual method before transport with a
 `DIGITAL_CERTIFICATE_REQUIRES_VIRTUAL`. A template with placed signer fields is
 also a collect assignment and must not bind a `DigitalCertificate` signer.
 
+`field_name` replaces the field's name on this document only, and `field_required`
+overrides its definition's `is_required`. Neither applies to signature, initials
+or signature-date fields, and null keeps the definition.
+
+#### Approvers, handoff and hidden signers
+
+| Setting | Effect | Where |
+| --- | --- | --- |
+| `approvers` | Distinct workspace contacts, verified by `Email` (default) or `Whatsapp`, who must all approve before the first signing step. A rejection stops the document. At least one signer is still required | assignments |
+| `allow_handoff` | A verified Email or WhatsApp signer may pass each document to another person once | assignments, envelopes |
+| `hide_signers` | Signers do not see each other in what their codes read, their messages and their certified copies. Not with `DigitalCertificate` signers | assignments, envelopes, templates |
+| `hide_signer_count` | Also hides how many signers there are, and makes public verification return null counts. Requires `hide_signers: true` | assignments, envelopes, templates |
+| `require_signature_image` | Refuses a signature with `400 SignatureMissing` until the signer has a signature image | assignments, envelopes, templates |
+
+All but `require_signature_image` need a paid plan (`403 PlanRestricted`). They
+are set at creation or scheduling only. Pass them to the estimate too, which
+reports a plan refusal before anything is sent; `require_signature_image` does
+not affect it.
+
+#### Signer replacement
+
+The member who sent a document can give a pending signer's place to another
+workspace contact. Read the preview first:
+
+```json
+{
+  "documents": [{ "id": "doc_01J00000000000000000000000", "name": "Contract.pdf" }],
+  "channels": ["Email"],
+  "credits": 0
+}
+```
+
+`documents` lists every pending document that moves, which for an envelope is all
+of the signer's. The new contact needs an address for each channel. Then send the
+IDs back in the same order:
+
+```json
+{
+  "document_ids": ["doc_01J00000000000000000000000"],
+  "signer_id": "sig_01J00000000000000000000003",
+  "reason": "The previous signer left the company",
+  "max_total_credits": 0
+}
+```
+
+```ts
+const preview = await client.assignments.previewSignerReplacement(documentId, signerId);
+await client.assignments.replaceSigner(documentId, signerId, {
+  document_ids: preview.documents.map(({ id }) => id),
+  signer_id: newSignerId,
+  reason: "The previous signer left the company",
+  max_total_credits: preview.credits,
+});
+```
+
+`reason` has up to 255 characters, without HTML. The previous signer's links stop
+working and the new one is invited when their step starts. `403` means the caller
+is not the sender, the signer is embedded, an approver or verified by another
+method, or the plan lacks the feature. `409` means the list, the recipient or the
+price changed: nothing was replaced, so read the preview again. The events are
+`signer_replaced` for the sender's replacement and `signer_handoff` for the
+[signer's own](#signer-handoff).
+
 #### Estimate assignment cost request
 
 ```json
@@ -2358,13 +2595,15 @@ also a collect assignment and must not bind a `DigitalCertificate` signer.
       "notification_methods": ["Email"]
     }
   ],
-  "entries": []
+  "approvers": [{ "id": "sig_01J00000000000000000000002", "verification_method": "Email" }],
+  "allow_handoff": true,
+  "hide_signers": true,
+  "hide_signer_count": false
 }
 ```
 
-`signers` is required for `virtual` (and when `method` is omitted) and `entries`
-for `collect`; the SDK checks both before sending. Each signer may be `{}` to
-price the Email default. Pass the same IDs, steps, embedding and channels as
+`signers` is required with either method and checked before sending; `entries` is
+optional, also for `collect`. Each signer may be `{}` to price the Email default. Pass the same IDs, steps, embedding and channels as
 creation. One contact in two explicit capacities is priced once. Both entries
 must use the same ID, verification, notification, step and embedding settings.
 For `collect`, label each of that contact’s fields with its `sign_as` and place
@@ -2865,6 +3104,56 @@ The wire key is hyphenated:
 }
 ```
 
+#### Signer workflow
+
+`signature.getWorkflow(accessCode)` tells a verified participant what they can do:
+
+```json
+{
+  "role": "signer",
+  "handoff": {
+    "documents": [{ "id": "doc_01J00000000000000000000000", "name": "Contract.pdf" }],
+    "channels": ["Email"],
+    "credits": 0
+  }
+}
+```
+
+`handoff` is null when the sender did not allow it or it is no longer possible.
+
+#### Approvals
+
+An `approver` reviews instead of signing: `signature.approve(accessCode)`, or
+`signature.decline(documentId, assignmentId, accessCode, reason)` to reject. When
+the document requires scrolling, send this body only after the approver reaches
+its end:
+
+```json
+{ "scrolled_to_end": true }
+```
+
+`409` means the review is no longer pending or the code is not an approver's. The
+events are `document_approved` and `approval_rejected`.
+
+#### Signer handoff
+
+`signature.handoff(accessCode, input)` passes all of `handoff.documents`, in
+order, to a person who is not yet a contact of the workspace:
+
+```json
+{
+  "document_ids": ["doc_01J00000000000000000000000"],
+  "full_name": "New Signer",
+  "reason": "New person responsible for this contract",
+  "email": "new-signer@example.test",
+  "whatsapp_phone_number": "+5511999999999"
+}
+```
+
+Send `email` and `whatsapp_phone_number` for the channels listed; the API ignores
+the others. The signer's own links stop working, the new person is invited, and
+whoever receives a document cannot pass it on again.
+
 #### Stop automatic reminders
 
 `signature.stopReminders(accessCode)` sends no body. It stops automatic
@@ -2938,11 +3227,19 @@ first, or accept terms separately with `signature.acceptTerms()`.
 ```json
 {
   "search": "contract",
-  "envelope_id": "envelope_example"
+  "envelope_id": "envelope_example",
+  "status": ["pending_signature", "certificated"],
+  "method": "virtual",
+  "tags": ["tag1"],
+  "sort": "-updated_at",
+  "page": 1,
+  "perPage": 20
 }
 ```
 
-Both fields are optional. For compatibility, a string is accepted as shorthand
+All fields are optional and shared with the signer-document list. The API ignores
+`tags` with a signer code. Signer-code responses add `is_readable`: whether that
+code can open the document now. For compatibility, a string is accepted as shorthand
 for `{ "search": "..." }`. Signer-authenticated calls encode the same query
 alongside the signer access code.
 
@@ -2985,6 +3282,11 @@ activities and the contract list ordered by `-updated_at`.
 `signature_reminder_sent` records an automatic email reminder. Its document is
 both subject and object, and its payload identifies the signer. Each accepted
 automatic reminder also emits `signature_requested`.
+
+Approval, transfer and delivery events: `document_approved`, `approval_rejected`,
+`signer_handoff`, `signer_replaced`, `signature_request_delivered`,
+`signature_request_delivery_failed`, `signature_request_opened`,
+`document_expiring` and `document_expired`.
 
 #### Webhook endpoint request
 
@@ -3148,12 +3450,13 @@ incompletely configured records can contain `null` for `url`, `email`, or
   "delivered": false,
   "from": 1787184000,
   "to": 1787270399,
+  "sort": "-created_at",
   "page": 1,
   "perPage": 20
 }
 ```
 
-`from` and `to` are Unix timestamps. The SDK encodes `perPage` as `per-page`.
+`from` and `to` are Unix timestamps. `sort` takes `created_at` or `delivered`. The SDK encodes `perPage` as `per-page`.
 
 #### Webhook dispatch response
 
@@ -3608,6 +3911,10 @@ Complete card payload using every primitive:
 }
 ```
 
+In Markdown, titles, headings and `text` blocks are emitted as written, so they
+may contain Markdown. Document and signer names, statuses, fields, options and
+table cells are treated as data and escaped.
+
 ## AI helper API
 
 The AI subpath has no model-provider dependency. `createChatTools(client,
@@ -3643,13 +3950,13 @@ methods.
 | `rename_document` | `{ documentId, name }` | [`Document`](#document-response) |
 | `search_documents` | `{ accountId?, search?, status?, page?, perPage? }` | [`Page<Document>`](#document-response) |
 | `list_document_statuses` | `{}` | [`DocumentStatus[]`](#document-status-response) |
-| `create_assignment` | `{ documentId, method, signers / signer_ids / signerIds, entries?, message?, expires_at?, copy_receiver_ids? / copy_receivers? (deprecated), reminder?, require_scroll_to_end?, max_total_credits? }`. Virtual requires a signer source. Collect can infer signers from fields | [`Assignment`](#assignment-response) |
-| `estimate_assignment_cost` | `{ documentId, method?, signers?, signer_ids?, entries? }` | [`CostEstimate`](#cost-estimate-response) |
+| `create_assignment` | `{ documentId, method, signers / signer_ids / signerIds, entries?, message?, expires_at?, copy_receiver_ids? / copy_receivers? (deprecated), reminder?, require_scroll_to_end?, require_signature_image?, approvers?, allow_handoff?, hide_signers?, hide_signer_count?, max_total_credits? }`. Virtual requires a signer source. Collect can infer signers from fields | [`Assignment`](#assignment-response) |
+| `estimate_assignment_cost` | `{ documentId, method?, signers / signer_ids, entries?, approvers?, allow_handoff?, hide_signers?, hide_signer_count? }` | [`CostEstimate`](#cost-estimate-response) |
 | `list_templates` | `{ accountId?, search?, status?, tags?, sort?, page?, perPage? }` | [`Page<Template>`](#template-response) |
-| `instantiate_template` | `{ accountId?, templateId, name?, message?, signers, tags?, team_id?, editor_fields?, expires_at?, max_total_credits? }` | [`Document`](#document-response) |
+| `instantiate_template` | `{ accountId?, templateId, name?, message?, signers, tags?, team_id?, editor_fields?, expires_at?, require_signature_image?, hide_signers?, hide_signer_count?, max_total_credits? }` | [`Document`](#document-response) |
 | `list_tags` | `{ accountId?, search? }` | [`Page<Tag>`](#tag-response) |
 | `create_tag` | `{ accountId?, name, color? }` | [`Tag`](#tag-response) |
-| `tag_document` | `{ accountId?, documentId, tagIds }` | [`Tag[]`](#tag-response) |
+| `tag_document` | `{ accountId?, documentId, tags }`; tag names | [`Tag[]`](#tag-response) |
 | `list_fields` | `{ accountId?, include_inactive?, include_standard? }` | [`Page<FieldDefinition>`](#field-response) |
 | `create_field` | `{ accountId?, type, name, choices?, display?, regex?, is_required?, is_active? }` | [`FieldDefinition`](#field-response) |
 | `get_field` | `{ accountId?, fieldId }` | [`FieldDefinition`](#field-response) |
@@ -3673,8 +3980,8 @@ methods.
 | `verify_document` | `{ signatureHash }` | [`DocumentVerificationResult`](#document-verification-response) |
 | `list_accounts` | `{}` | [`Account[]`](#account-response) |
 
-`tag_document` also accepts `tags`. The documented forms in the table are the
-shortest inputs for provider adapters.
+Signer replacement, handoff, approval and document retention have no tool: they
+need the sender's, the participant's or the owner's own decision.
 
 `toAiMessages(history, botUserId?)` converts normalized inbound messages to
 `{ role, content, name? }` objects, adds attachment summaries, and marks messages
@@ -3871,6 +4178,10 @@ least one document; every document must have no existing assignment.
   "message": "Please sign the agreement and its attachment.",
   "max_total_credits": 1.5,
   "reminder": "weekly",
+  "allow_handoff": true,
+  "require_signature_image": false,
+  "hide_signers": false,
+  "hide_signer_count": false,
   "signers": [
     {
       "id": "signer1",
@@ -3908,6 +4219,9 @@ non-biometric verification; its response link is null.
 envelope. Each signer receives one automatic email covering all outstanding
 envelope documents. Stopping reminders from one reminder link stops them for
 the envelope; documents added later inherit the setting.
+
+[Handoff, hidden signers and signature images](#approvers-handoff-and-hidden-signers)
+apply to every document of the envelope. A null credit ceiling means no ceiling.
 
 For `collect`, supply `entries` as in the complete
 [add-document request](#envelope-add-document-request); `signer_ids` must match
@@ -4273,6 +4587,7 @@ Read/update response:
     "DocumentProcessingFailed": true,
     "TemplateProcessingFailed": true,
     "SignerWhatsappFailed": true,
+    "SignerEmailFailed": true,
     "ContractRenewalNotice": true,
     "ContractExpiring": true,
     "ContractExpired": true,
@@ -4285,7 +4600,8 @@ Read/update response:
 ```
 
 Empty updates, unknown event keys and non-boolean values receive 400 atomically.
-Omitted event keys keep their values.
+Omitted event keys keep their values. The policy has no `PlanLimitNear` or
+`PlanLimitReached`: those belong to each owner's personal preferences.
 
 ### Personal push preferences
 
@@ -4534,7 +4850,8 @@ Upload the document, resolve its contacts, estimate the assignment cost, then
 schedule. `send_at` accepts an ISO date-time or Unix seconds from one hour to
 90 days ahead. The other fields
 use the create-assignment shape, including collect `entries`, `message`,
-`copy_receiver_ids`, `reminder` and `max_total_credits`. `method` defaults to `virtual`.
+`copy_receiver_ids`, `reminder`, `approvers`, `allow_handoff`, the visibility
+settings and `max_total_credits`. `method` defaults to `virtual`.
 Scheduled `expires_at` also accepts Unix seconds or null and must be at least
 two hours after `send_at`.
 
@@ -4714,7 +5031,7 @@ issuer identity check.
 | <a id="accounts-update-customer"></a>`accounts.updateCustomer(accountId, input)` | `PUT /accounts/{accountId}/customer` | Bearer / API key (owner only, no OAuth) | [`UpdateAccountIdentityInput`](#workspace-identity) | [`AccountIdentity`](#workspace-identity) |
 | <a id="signature-set-language"></a>`signature.setLanguage(accessCode, language)` | `PUT /signers/language` | Signer access code | [`Language`](#signer-language) | [`Saved language`](#signer-language) |
 | <a id="teams-list"></a>`teams.list(accountId)` | `GET /accounts/{accountId}/teams` | Bearer / API key | [`No body`](#team-records) | [`Team[]`](#team-records) |
-| <a id="teams-create"></a>`teams.create(accountId, input)` | `POST /accounts/{accountId}/teams` | Bearer / API key | [`CreateTeamInput`](#team-records) | [`Team`](#team-records) |
+| <a id="teams-create"></a>`teams.create(accountId, input, options?)` | `POST /accounts/{accountId}/teams` | Bearer / API key | [`CreateTeamInput`](#team-records) | [`Team`](#team-records) |
 | <a id="teams-update"></a>`teams.update(accountId, teamId, input)` | `PUT /accounts/{accountId}/teams/{teamId}` | Bearer / API key | [`Partial<CreateTeamInput>`](#team-records) | [`Team`](#team-records) |
 | <a id="teams-remove"></a>`teams.remove(accountId, teamId, destinationTeamId?)` | `DELETE /accounts/{accountId}/teams/{teamId}` | Bearer / API key | [`Optional team_id query`](#moving-and-deleting-teams) | [`Deletion flag`](#moving-and-deleting-teams) |
 | <a id="teams-move"></a>`teams.move(accountId, teamId, destinationTeamId)` | `PUT /accounts/{accountId}/teams/{teamId}/move` | Bearer / API key | [`Destination`](#moving-and-deleting-teams) | [`Moved counts`](#moving-and-deleting-teams) |

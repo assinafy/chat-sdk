@@ -5,6 +5,49 @@ All notable changes to `@assinafy/chat-sdk` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.14.0] - 2026-12-29
+
+### Added
+
+- Document retention: `accounts.getDocumentRetention`, `updateDocumentRetention`,
+  `listHiddenDocuments` and `restoreHiddenDocument`, plus `documents.getRetention`
+  and `documents.keep`.
+- Signer replacement by the sender with `assignments.previewSignerReplacement` and
+  `replaceSigner`.
+- `signature.getWorkflow`, `signature.handoff` and `signature.approve` for signers
+  who pass documents on and for approvers.
+- `approvers`, `allow_handoff`, `hide_signers`, `hide_signer_count` and
+  `require_signature_image` on the assignment, envelope, template and AI tool
+  inputs that accept them, and per-document `field_name` and `field_required`.
+- `idempotencyKey` for creating accounts, documents, fields, signers, tags, teams
+  and assignments.
+- Signer-document status, method and tag filters, usage counts on tags,
+  `awaiting_certification` in document search, default tags in template lists,
+  delivery-history sorting, workspace colors and `cancel_previous_links` on signer
+  updates.
+- Email-failure and plan-limit notification settings, activity locations, and the
+  approval, handoff, replacement, delivery and expiration webhook event types.
+
+### Changed
+
+- `tags.setForDocument`, `tags.addToDocument` and the `tag_document` tool are
+  documented and named for tag names, which is what the API reads. The tool takes
+  `tags`; `tagIds` is no longer part of its schema.
+- Cost estimates require `signers` for `collect` too, and `entries` is optional.
+- `accounts.uploadLogo` returns the stored image type and version.
+- A safe read is no longer held for a `Retry-After` above 60 seconds: the error
+  carries the delay in `retryAfterSeconds`.
+- Markdown cards escape document and signer names, fields, options and table cells.
+- `url` and `email` of a webhook endpoint and `event` of a delivery are typed as
+  nullable, as the API returns them.
+
+### Fixed
+
+- `readAuthorizationCallback` accepts a request path with its query, such as
+  Node's `req.url`.
+- `onCommand` matches a command followed by several lines.
+- An empty JSON success response resolves to `undefined`.
+
 ## [2.13.0] - 2026-12-17
 
 ### Added

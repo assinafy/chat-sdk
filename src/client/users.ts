@@ -44,7 +44,7 @@ export class UsersResource {
     });
   }
 
-  /** `GET /users/self/notification-preferences` — return all thirteen boolean settings. */
+  /** `GET /users/self/notification-preferences` — return every boolean setting. */
   getNotificationPreferences(): Promise<NotificationPreferences> {
     return this.http.get<NotificationPreferences>("/users/self/notification-preferences");
   }
@@ -59,14 +59,14 @@ export class UsersResource {
     const {
       DocumentCompleted, SignerDeclined, DocumentCancelled, DocumentAboutToExpire,
       DocumentExpired, DocumentExpirationReset, DocumentProcessingFailed,
-      TemplateProcessingFailed, SignerWhatsappFailed, ContractRenewalNotice,
-      ContractExpiring, ContractExpired, ContractRenewed,
+      TemplateProcessingFailed, SignerWhatsappFailed, SignerEmailFailed, ContractRenewalNotice,
+      ContractExpiring, ContractExpired, ContractRenewed, PlanLimitNear, PlanLimitReached,
     } = preferences;
     return this.http.put<NotificationPreferences>("/users/self/notification-preferences", {
       DocumentCompleted, SignerDeclined, DocumentCancelled, DocumentAboutToExpire,
       DocumentExpired, DocumentExpirationReset, DocumentProcessingFailed,
-      TemplateProcessingFailed, SignerWhatsappFailed, ContractRenewalNotice,
-      ContractExpiring, ContractExpired, ContractRenewed,
+      TemplateProcessingFailed, SignerWhatsappFailed, SignerEmailFailed, ContractRenewalNotice,
+      ContractExpiring, ContractExpired, ContractRenewed, PlanLimitNear, PlanLimitReached,
     });
   }
 }

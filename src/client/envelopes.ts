@@ -1,7 +1,7 @@
 /** Documents sent together to the same signers (`client.envelopes`). */
 import { withQuery, type HttpClient } from "./http.js";
-import { collectEntries, pageQuery } from "./internal.js";
-import type { CostEstimate, DocumentArtifactName, Page, ResendCostEstimate, ScheduledSend } from "./types.js";
+import { collectEntries, idempotencyHeaders, pageQuery } from "./internal.js";
+import type { CostEstimate, DocumentArtifactName, IdempotencyOptions, Page, ResendCostEstimate, ScheduledSend } from "./types.js";
 import type {
   AddEnvelopeDocumentInput,
   CreateEnvelopeInput,
@@ -44,11 +44,9 @@ export class EnvelopesResource {
   async create(
     accountId: string,
     input: CreateEnvelopeInput,
-    options: { idempotencyKey?: string } = {},
+    options: IdempotencyOptions = {},
   ): Promise<DocumentEnvelope> {
-    return this.http.post(paths.collection(accountId), envelopeFields(input), {
-      headers: options.idempotencyKey === undefined ? {} : { "Idempotency-Key": options.idempotencyKey },
-    });
+    return this.http.post(paths.collection(accountId), envelopeFields(input), idempotencyHeaders(options));
   }
 
   /** `POST .../envelopes/estimate-cost` — validate and price the creation body without charging or sending. */
@@ -141,9 +139,12 @@ export class EnvelopesResource {
 }
 
 function envelopeFields(input: CreateEnvelopeInput): CreateEnvelopeInput {
-  const { name, message, max_total_credits, reminder, signers, documents } = input;
+  const {
+    name, message, max_total_credits, reminder, allow_handoff, require_signature_image, hide_signers, hide_signer_count,
+    signers, documents,
+  } = input;
   return {
-    name, message, max_total_credits, reminder,
+    name, message, max_total_credits, reminder, allow_handoff, require_signature_image, hide_signers, hide_signer_count,
     signers: signers.map(({ id, verification_method, notification_methods, embedded, sign_as }) => ({
       id, verification_method, notification_methods, embedded, sign_as,
     })),

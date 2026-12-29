@@ -156,7 +156,7 @@ export class Chat implements ChatHandle {
     const pattern =
       name instanceof RegExp
         ? name
-        : new RegExp(`^\\s*[/!]${escapeRegex(name)}(?:\\s+(.*))?\\s*$`, "i");
+        : new RegExp(`^\\s*[/!]${escapeRegex(name)}(?:\\s+(.*))?\\s*$`, "is");
     this.commandHandlers.push({ pattern, handler });
     return this;
   }

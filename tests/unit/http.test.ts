@@ -177,6 +177,19 @@ describe("HttpClient", () => {
     }
   });
 
+  it("returns a longer Retry-After to the caller instead of waiting", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(mkResponse("busy", { status: 429, headers: { "retry-after": "79200" } }));
+    const http = new HttpClient({ baseUrl: "https://api", auth: { kind: "none" }, fetch: fetchImpl });
+    await expect(http.get("/x")).rejects.toMatchObject({ status: 429, retryAfterSeconds: 79_200 });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it("accepts an empty JSON success body", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response("", { headers: { "content-type": "application/json" } }));
+    const http = new HttpClient({ baseUrl: "https://api", auth: { kind: "none" }, fetch: fetchImpl });
+    await expect(http.post("/x")).resolves.toBeUndefined();
+  });
+
   it("surfaces X-Rate-Limit-* and Retry-After on a 429 error", async () => {
     const fetchImpl = vi.fn().mockResolvedValue(
       mkResponse(

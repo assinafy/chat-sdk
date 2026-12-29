@@ -30,6 +30,16 @@ export interface Page<T> {
   pagination: Pagination;
 }
 
+/**
+ * Guard a creation against a lost response: repeating it with the same key
+ * returns what the first request created, whatever the new body says. Use a new
+ * value, such as a UUID, for each thing you mean to create. The API answers
+ * `409 IdempotencyKeyInUse` while the first request is still running.
+ */
+export interface IdempotencyOptions {
+  idempotencyKey?: string;
+}
+
 /** Rate-limit metadata surfaced via `X-Rate-Limit-*` headers. */
 export interface RateLimit {
   limit: number;
@@ -148,6 +158,10 @@ export interface AccountTheme {
 /** Create-account request. */
 export interface CreateAccountInput {
   name: string;
+  /** Six hexadecimal digits without `#`. */
+  primary_color?: string | null;
+  /** Six hexadecimal digits without `#`. */
+  secondary_color?: string | null;
   notification_sender_type?: NotificationSenderType;
 }
 
@@ -156,7 +170,39 @@ export interface UpdateAccountInput {
   /** Owner setting for first-party logins. Enabling requires MFA on the owner account. */
   require_mfa?: boolean;
   name?: string;
+  /** Six hexadecimal digits without `#`; null clears it. */
+  primary_color?: string | null;
+  /** Six hexadecimal digits without `#`; null clears it. */
+  secondary_color?: string | null;
   notification_sender_type?: NotificationSenderType;
+}
+
+/** Stored logo returned by `POST /accounts/{accountId}/logo`. */
+export interface AccountLogo {
+  mime_type: string | null;
+  version: number;
+  updated_at: string | null;
+}
+
+/** Months a finished document is kept before it is hidden and later erased; null keeps it. */
+export interface DocumentRetentionSetting {
+  period: "P3M" | "P6M" | "P12M" | "P24M" | "P60M" | null;
+}
+
+/** A document's standing under its workspace's retention period. */
+export interface DocumentRetention {
+  /** Day the document is hidden, once announced to the owners; erased thirty days later. */
+  deletes_on: string | null;
+  /** An owner chose to keep it: never hidden or erased for retention. */
+  kept: boolean;
+}
+
+/** A document hidden by retention and not erased yet; an owner can still restore it. */
+export interface HiddenDocument {
+  id: string;
+  name: string | null;
+  hidden_on: string;
+  erases_on: string;
 }
 
 /**
@@ -362,11 +408,15 @@ export interface NotificationPreferences {
   DocumentProcessingFailed: boolean;
   TemplateProcessingFailed: boolean;
   SignerWhatsappFailed: boolean;
-  /** Contract settings are optional for compatibility with older preference maps. */
+  /** The remaining settings are optional for compatibility with older preference maps. */
+  SignerEmailFailed?: boolean;
   ContractRenewalNotice?: boolean;
   ContractExpiring?: boolean;
   ContractExpired?: boolean;
   ContractRenewed?: boolean;
+  /** Plan usage notices, switched by each owner for themselves. */
+  PlanLimitNear?: boolean;
+  PlanLimitReached?: boolean;
 }
 
 /** Non-empty partial map accepted by `PUT /users/self/notification-preferences`. */
@@ -425,6 +475,7 @@ export interface SignerSelf extends Signer {
   has_signature: boolean;
   has_initial: boolean;
   is_signature_reusable: boolean;
+  verification_method?: VerificationMethod;
 }
 
 /** Provider session states; only an expired capture session may be restarted. */
@@ -487,15 +538,18 @@ export interface ReviewSignerIdentityInput {
 /** Signer creation request: `{ full_name, email?, whatsapp_phone_number?, government_id? }`. */
 export interface CreateSignerInput {
   full_name: string;
-  email?: string;
+  email?: string | null;
   /** Required for WhatsApp verification or notification. */
-  whatsapp_phone_number?: string;
+  whatsapp_phone_number?: string | null;
   /** CPF/CNPJ for `DigitalCertificate`; a valid CPF for `IdDocumentFaceMatchBasic`. CNPJ may be alphanumeric. */
-  government_id?: string;
+  government_id?: string | null;
 }
 
-/** Signer update request — every {@link CreateSignerInput} field, all optional. */
-export type UpdateSignerInput = Partial<CreateSignerInput>;
+/** Signer update request — every {@link CreateSignerInput} field, all optional. Null clears a contact field. */
+export interface UpdateSignerInput extends Partial<CreateSignerInput> {
+  /** With a new email or number, also stop the links already sent that open a document without a code. */
+  cancel_previous_links?: boolean | null;
+}
 
 /** Query accepted by signer list endpoints. */
 export interface ListSignersQuery {
@@ -585,6 +639,8 @@ export interface AssignmentItem {
   signer: Signer | null;
   field: FieldDefinition | { id: string; name: string; type: string; [key: string]: unknown } | null;
   display_settings: unknown;
+  /** The field's name on this document, when the assignment set one. */
+  field_name?: string | null;
   value: unknown;
   completed: boolean;
 }
@@ -627,6 +683,10 @@ export interface Assignment {
   items: AssignmentItem[];
   summary: AssignmentSummary;
   signing_urls?: SigningUrl[];
+  /** Present when the signers are hidden from each other. */
+  hide_signers?: true;
+  /** Present when the signers are not told how many they are. */
+  hide_signer_count?: true;
   completed_at?: string | number | null;
   created_at?: string | number;
   updated_at?: string | number;
@@ -644,6 +704,10 @@ export interface Document {
   status: DocumentStatusCode;
   artifacts: DocumentArtifacts;
   is_closed: boolean;
+  /** Only waiting to be certificated. Search adds it with `expand: "awaiting_certification"`. */
+  awaiting_certification?: boolean;
+  /** Signer-code lists only: whether this code can open the document now. */
+  is_readable?: boolean;
   /** Whether contract terms are tracked on this document. */
   has_contract?: boolean;
   /** Present only when requested with `expand: "envelope_id"`. */
@@ -687,7 +751,7 @@ export interface DocumentVerificationResult {
   id: string | null;
   /**
    * Agreement code printed on the document certificate; `null` when the hash
-   * matches no signed document. The sandbox does not return it yet.
+   * matches no signed document.
    */
   agreement_code?: string | null;
   status: DocumentStatusCode | null;
@@ -697,6 +761,8 @@ export interface DocumentVerificationResult {
   completed_at: string | null;
   /** First certification event timestamp; null when no event is available. */
   certificated_at?: string | null;
+  /** When the workspace's retention period erased the document; only its hashes and dates remain. */
+  erased_at?: string | null;
   verified_at: string;
   is_valid: boolean;
   message: string;
@@ -714,29 +780,21 @@ export interface ListDocumentsQuery {
   perPage?: number;
 }
 
-/**
- * Query accepted by signer-facing document lists. Only `search`, `sort`,
- * `envelope_id`, `page` and `perPage` are sent; `status`, `method` and `tags` are not part of
- * that operation and are ignored.
- */
-export type ListSignerDocumentsQuery = ListDocumentsQuery & { envelope_id?: string };
+/** Query accepted by signer-facing document lists. The API ignores `tags` with a signer code. */
+export type ListSignerDocumentsQuery = ListDocumentsQuery;
 
 /**
  * Query accepted by the lightweight document-search endpoint. The search
  * endpoint returns a compact document representation (no expanded
  * assignment/pages).
  */
-export interface SearchDocumentsQuery {
-  envelope_id?: string;
-  search?: string;
-  status?: DocumentStatusCode | DocumentStatusCode[];
-  sort?: string;
-  page?: number;
-  perPage?: number;
+export interface SearchDocumentsQuery extends ListDocumentsQuery {
+  /** Add whether each document only waits to be certificated. */
+  expand?: "awaiting_certification";
 }
 
 /** Query accepted by signer document search. */
-export type SearchSignerDocumentsQuery = Pick<SearchDocumentsQuery, "envelope_id" | "search">;
+export type SearchSignerDocumentsQuery = ListSignerDocumentsQuery;
 
 /** Document rename request. */
 export interface RenameDocumentInput {
@@ -750,8 +808,19 @@ export interface UploadDocumentInput {
   filename: string;
   body: Blob | ArrayBuffer | Uint8Array;
   contentType?: string;
-  /** @deprecated Attach tags after upload with `tags.addToDocument`. */
+  /** @deprecated Not sent. Attach tag names after upload with `tags.addToDocument`. */
   tags?: string[];
+}
+
+/** Where an activity's request came from. Every location key is optional. */
+export interface ActivityOrigin {
+  ip?: string | null;
+  "user-agent"?: string;
+  location?: Partial<Record<
+    "city" | "region" | "region_code" | "postal_code" | "country" | "continent" |
+    "latitude" | "longitude" | "timezone" | "metro_code", string
+  >>;
+  [key: string]: unknown;
 }
 
 /** One row from a document activity log. */
@@ -761,7 +830,7 @@ export interface DocumentActivity {
   type?: string;
   message?: string | null;
   payload?: unknown;
-  origin?: Record<string, unknown> | string | null;
+  origin?: ActivityOrigin | string | null;
   actor?: Record<string, unknown>;
   metadata?: Record<string, unknown>;
   created_at: string;
@@ -804,8 +873,12 @@ export interface Tag {
   updated_at?: string;
 }
 
+/** Counts added to each tag on request. */
+export type TagExpansion = "in_use" | "documents_count" | "templates_count" | "default_for_templates_count";
+
 /** Tag list query. */
 export interface ListTagsQuery {
+  expand?: TagExpansion | TagExpansion[];
   search?: string;
   sort?: string;
   page?: number;
@@ -833,7 +906,7 @@ export interface Template {
   name: string;
   document_name?: string | null;
   message?: string | null;
-  status?: string;
+  status?: "New" | "Uploading" | "Uploaded" | "Processing" | "Ready" | "Failed" | (string & {});
   pages?: TemplatePage[];
   roles?: TemplateRole[];
   tags?: Tag[];
@@ -868,6 +941,7 @@ export interface TemplateField {
 
 /** Role defined by a template. */
 export interface TemplateRole {
+  resource?: string;
   id: string;
   name: string;
   assignment_type?: string;
@@ -913,24 +987,31 @@ export interface TemplateCostSignerInput {
   role_id: string;
   verification_method?: VerificationMethod;
   notification_methods?: NotificationMethod[];
+  step?: number;
+  embedded?: boolean;
 }
 
-/** Editor-filled template field value. */
+/** Template pricing request. Hiding signers is checked against the plan and does not change the price. */
+export interface EstimateTemplateCostInput extends Omit<SigningRequestOptions, "require_signature_image"> {
+  signers: TemplateCostSignerInput[];
+}
+
+/** Editor-filled template field value: text, a number, or `true` for a checkbox. */
 export interface TemplateEditorFieldInput {
   field_id: string;
-  value: string;
+  value: string | number | true;
 }
 
 /** Create-document-from-template request. */
-export interface CreateDocumentFromTemplateInput {
+export interface CreateDocumentFromTemplateInput extends SigningRequestOptions {
   team_id?: string | null;
   /** Maximum credits to charge; a higher cost refuses creation without charging. */
-  max_total_credits?: number;
+  max_total_credits?: number | null;
   signers: TemplateSignerInput[];
   /** Editor fields; keyed object maps are deprecated in favor of the published array form. */
   editor_fields?: TemplateEditorFieldInput[] | Record<string, unknown>;
-  name?: string;
-  message?: string;
+  name?: string | null;
+  message?: string | null;
   expires_at?: string | number | null;
   /** Tag names merged with the template defaults; missing names are created. */
   tags?: string[];
@@ -1029,6 +1110,10 @@ export interface AssignmentFieldInput {
   signer_id: string;
   field_id: string;
   display_settings: DisplaySettings;
+  /** Name shown on this document instead of the field definition's; not used for signature, initial or date fields. */
+  field_name?: string | null;
+  /** Whether this document needs a value, instead of the definition's `is_required`. */
+  field_required?: boolean | null;
 }
 
 /** One page entry for collect assignments. */
@@ -1037,7 +1122,31 @@ export interface AssignmentEntryInput {
   fields: AssignmentFieldInput[];
 }
 
-interface CreateAssignmentOptions {
+/** Signing rules fixed when an assignment, envelope or template document is created. */
+export interface SigningRequestOptions {
+  /** Refuse a signature until the signer has a signature image. Certificate signers need none. */
+  require_signature_image?: boolean | null;
+  /** Hide the signers from each other. Paid plans only; not with a certificate signer. */
+  hide_signers?: boolean | null;
+  /** Also hide how many signers there are. Requires `hide_signers: true`. */
+  hide_signer_count?: boolean | null;
+}
+
+/** A workspace contact who must approve the document before the first signing step. */
+export interface AssignmentApproverInput {
+  id: string;
+  /** Defaults to Email. */
+  verification_method?: "Email" | "Whatsapp";
+}
+
+interface AssignmentReviewOptions {
+  /** Distinct contacts who all approve before signing starts; a rejection stops the document. Paid plans only. */
+  approvers?: AssignmentApproverInput[];
+  /** Let a verified Email or WhatsApp signer pass each document to another person once. Paid plans only. */
+  allow_handoff?: boolean | null;
+}
+
+interface CreateAssignmentOptions extends SigningRequestOptions, AssignmentReviewOptions {
   /** Require an explicit scroll declaration at signing time. */
   require_scroll_to_end?: boolean | null;
   /** Maximum credits to charge; 409 CreditCeilingExceeded refuses the whole request. */
@@ -1087,7 +1196,8 @@ export type CreateAssignmentInput = CreateAssignmentOptions & (
 export type EstimateAssignmentSignerInput = Partial<AssignmentSignerInput>;
 
 /** Request accepted by the assignment cost-estimate endpoint. */
-export interface EstimateAssignmentCostInput {
+export interface EstimateAssignmentCostInput
+  extends AssignmentReviewOptions, Omit<SigningRequestOptions, "require_signature_image"> {
   method?: AssignmentMethod;
   /** @deprecated Use `signers`. */
   signerIds?: string[];
@@ -1105,6 +1215,45 @@ export interface ListAssignmentsQuery {
   sort?: string;
   page?: number;
   perPage?: number;
+}
+
+/** What passes to a new person when a signer is replaced or hands off. */
+export interface SignerReplacementPreview {
+  /** Every pending document that moves; send the ids back in this order. */
+  documents: Array<{ id: string; name: string }>;
+  /** The new person needs contact details for each channel. */
+  channels: Array<"Email" | "Whatsapp">;
+  /** Price of the new invitation; always 0 in the signer's own read. */
+  credits: number;
+}
+
+/** Sender replacement of a pending signer. */
+export interface ReplaceSignerInput {
+  document_ids: string[];
+  /** Workspace contact who takes the signer's place. */
+  signer_id: string;
+  /** Up to 255 characters, without HTML. */
+  reason: string;
+  /** Refuse the replacement when its invitation costs more; send the preview's `credits`. */
+  max_total_credits?: number | null;
+}
+
+/** A verified participant's role; `handoff` is null when they cannot transfer. */
+export interface SignerWorkflow {
+  role: "signer" | "approver";
+  handoff: SignerReplacementPreview | null;
+}
+
+/** Transfer of a signer's pending documents to a person who is not a workspace contact. */
+export interface SignerHandoffInput {
+  document_ids: string[];
+  full_name: string;
+  /** Up to 255 characters, without HTML. */
+  reason: string;
+  /** Required when the channels include Email. */
+  email?: string;
+  /** Required when the channels include Whatsapp. */
+  whatsapp_phone_number?: string;
 }
 
 /** Resend notification response. */
@@ -1242,6 +1391,16 @@ export type WebhookEventType =
   | "document_contract_renewed"
   | "document_contract_terminated"
   | "signature_reminder_sent"
+  | "signature_request_delivered"
+  | "signature_request_delivery_failed"
+  | "signature_request_opened"
+  | "document_approved"
+  | "approval_rejected"
+  | "signer_handoff"
+  | "signer_replaced"
+  | "document_expiring"
+  | "document_expired"
+  | "webhook_test"
   | (string & {});
 
 /** `POST /accounts/{accountId}/webhooks/endpoints` request. */
@@ -1265,8 +1424,9 @@ export interface WebhookEndpoint {
   resource?: string;
   id: string;
   name: string | null;
-  url: string;
-  email: string;
+  /** Null, with `email`, on an endpoint switched off before it was set up. */
+  url: string | null;
+  email: string | null;
   events: WebhookEventType[];
   is_active: boolean;
   /** Deliveries are paused after consecutive failures. */
@@ -1340,7 +1500,8 @@ export interface WebhookEvent {
 export interface WebhookDispatch {
   resource?: string;
   id: string;
-  event: WebhookEventType;
+  /** Null when its activity no longer exists. */
+  event: WebhookEventType | null;
   activity_id: number;
   endpoint: string | null;
   /** Webhook endpoint the attempt was sent to. */
@@ -1371,6 +1532,8 @@ export interface ListWebhookDispatchesQuery {
   delivered?: boolean | "true" | "false";
   from?: number;
   to?: number;
+  /** `created_at` or `delivered`; prefix with `-` for descending. Defaults to `-created_at`. */
+  sort?: string;
   page?: number;
   perPage?: number;
 }
@@ -1591,7 +1754,7 @@ export interface DocumentContractInput {
   start_date?: string | null;
   /** YYYY-MM-DD on or after start_date. Changing this advances term. */
   end_date?: string | null;
-  auto_renew?: boolean;
+  auto_renew?: boolean | null;
   /** 1–600 months; the server uses 12 when unset. */
   renewal_term_months?: number | null;
   /** 0–3650 days; null disables the renewal notice. */
@@ -1607,7 +1770,7 @@ export interface DocumentContractInput {
   /** Required on the first link; limits which terms the instrument may change. */
   relation_type?: ContractRelationType;
   /** Read timestamp precondition; a changed contract/link returns 409 ContractChanged. */
-  updated_at?: string;
+  updated_at?: string | null;
 }
 
 /** Filters for contract listing; time windows use Brasília calendar days. */
@@ -1673,7 +1836,8 @@ export interface PushPreferences {
 }
 
 /** Workspace event switches across e-mail and push. Identity-review e-mail is always sent. */
-export type NotificationPolicyEvents = NotificationPreferences & PushPreferences;
+export type NotificationPolicyEvents =
+  Omit<NotificationPreferences, "PlanLimitNear" | "PlanLimitReached"> & PushPreferences;
 
 /** Workspace notification rules. Only owners may change them. */
 export interface NotificationPolicy {
@@ -1712,7 +1876,7 @@ export interface SigningDocument extends Partial<Pick<Document,
   "resource" | "account_id" | "template_id" | "artifacts" | "is_closed" |
   "has_contract" | "envelope_id" | "envelope" | "signing_url" |
   "verification_code" | "verification_url" | "decline_reason" | "declined_by" |
-  "tags" | "created_at" | "updated_at" | "pages"
+  "tags" | "created_at" | "updated_at" | "pages" | "team_id" | "awaiting_certification"
 >> {
   id: string;
   name: string;
@@ -1728,6 +1892,10 @@ export interface SigningDocument extends Partial<Pick<Document,
     verification_method: VerificationMethod;
     notification_methods: NotificationMethod[] | null;
     completed: boolean;
+    /** Present only for an approver, who approves or rejects instead of signing. */
+    role?: "approver";
+    /** Present only when the sender lets this signer pass the document on. */
+    allow_handoff?: true;
   };
   require_scroll_to_end?: boolean;
   is_signer_access_closed: boolean;

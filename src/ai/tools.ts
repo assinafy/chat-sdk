@@ -22,13 +22,14 @@
 import type { AssinafyClient } from "../client/index.js";
 import { ConfigurationError } from "../client/errors.js";
 import type {
-  AssignmentMethod,
   CreateWebhookEndpointInput,
   CreateAssignmentInput,
   CreateFieldInput,
   CreateSignerInput,
   DocumentStatusCode,
-  EstimateAssignmentSignerInput,
+  EstimateAssignmentCostInput,
+  SigningRequestOptions,
+  TemplateEditorFieldInput,
   ListDocumentsQuery,
   ListFieldsQuery,
   ListSignersQuery,
@@ -349,6 +350,8 @@ export function createChatTools(
             description: "Deprecated alias for `copy_receiver_ids`.",
           },
           reminder: { anyOf: [{ type: "string", enum: ["daily", "weekly"] }, { type: "null" }] },
+          ...REVIEW_PROPERTIES,
+          ...SIGNING_REQUEST_PROPERTIES,
           max_total_credits: { type: "number", minimum: 0, description: "Maximum credits to charge; use the total from the last estimate." },
         },
         required: ["documentId", "method"],
@@ -372,6 +375,11 @@ export function createChatTools(
           copy_receivers: args.copy_receivers,
           reminder: args.reminder,
           require_scroll_to_end: args.require_scroll_to_end,
+          require_signature_image: args.require_signature_image,
+          approvers: args.approvers,
+          allow_handoff: args.allow_handoff,
+          hide_signers: args.hide_signers,
+          hide_signer_count: args.hide_signer_count,
           max_total_credits: args.max_total_credits,
         } as CreateAssignmentInput),
     }),
@@ -391,21 +399,22 @@ export function createChatTools(
             items: ASSIGNMENT_ENTRY_SCHEMA,
             description: "Collect-method field placement entries.",
           },
+          ...REVIEW_PROPERTIES,
+          ...HIDDEN_SIGNER_PROPERTIES,
         },
         required: ["documentId"],
+        anyOf: [{ required: ["signers"] }, { required: ["signer_ids"] }],
       },
-      execute: async (args: {
-        documentId: string;
-        method?: AssignmentMethod;
-        signers?: EstimateAssignmentSignerInput[];
-        signer_ids?: string[];
-        entries?: CreateAssignmentInput["entries"];
-      }) =>
+      execute: async (args: EstimateAssignmentCostInput & { documentId: string }) =>
         client.assignments.estimateCost(args.documentId, {
           method: args.method,
           signers: args.signers,
           signer_ids: args.signer_ids,
           entries: args.entries,
+          approvers: args.approvers,
+          allow_handoff: args.allow_handoff,
+          hide_signers: args.hide_signers,
+          hide_signer_count: args.hide_signer_count,
         }),
     }),
 
@@ -457,12 +466,13 @@ export function createChatTools(
           signers: { type: "array", minItems: 1, items: TEMPLATE_SIGNER_SCHEMA },
           tags: { type: "array", items: { type: "string" } },
           team_id: { type: ["string", "null"] },
+          ...SIGNING_REQUEST_PROPERTIES,
           max_total_credits: { type: "number", minimum: 0, description: "Maximum credits to charge; creation is refused if its cost exceeds this." },
           editor_fields: {
             type: "array",
             items: {
               type: "object",
-              properties: { field_id: { type: "string" }, value: { type: "string" } },
+              properties: { field_id: { type: "string" }, value: { anyOf: [{ type: ["string", "number"] }, { enum: [true] }] } },
               required: ["field_id", "value"],
             },
           },
@@ -470,7 +480,7 @@ export function createChatTools(
         },
         required: accountIdRequired ? ["accountId", "templateId", "signers"] : ["templateId", "signers"],
       },
-      execute: async (args: {
+      execute: async (args: SigningRequestOptions & {
         accountId?: string;
         templateId: string;
         name?: string;
@@ -480,7 +490,7 @@ export function createChatTools(
         team_id?: string | null;
         max_total_credits?: number;
         expires_at?: string | number | null;
-        editor_fields?: Array<{ field_id: string; value: string }>;
+        editor_fields?: TemplateEditorFieldInput[];
       }) =>
         client.templates.instantiate(accountIdOrDefault(args.accountId), args.templateId, {
           name: args.name,
@@ -489,6 +499,9 @@ export function createChatTools(
           tags: args.tags,
           team_id: args.team_id,
           max_total_credits: args.max_total_credits,
+          require_signature_image: args.require_signature_image,
+          hide_signers: args.hide_signers,
+          hide_signer_count: args.hide_signer_count,
           expires_at: args.expires_at,
           editor_fields: args.editor_fields,
         }),
@@ -524,7 +537,7 @@ export function createChatTools(
 
     schemaTool({
       name: "tag_document",
-      description: "Replace the tags attached to a document with the given tag IDs.",
+      description: "Replace the tags attached to a document with the given tag names. A name the workspace does not have becomes a new tag; an empty list removes every tag.",
       schema: {
         type: "object",
         properties: {
@@ -533,19 +546,13 @@ export function createChatTools(
           tags: {
             type: "array",
             items: { type: "string" },
-            description: "Alternate tag input alias.",
-          },
-          tagIds: {
-            type: "array",
-            items: { type: "string" },
-            description: "Current API tag IDs.",
+            description: "Tag names, not IDs.",
           },
         },
-        required: accountIdRequired ? ["accountId", "documentId"] : ["documentId"],
-        anyOf: [{ required: ["tagIds"] }, { required: ["tags"] }],
+        required: accountIdRequired ? ["accountId", "documentId", "tags"] : ["documentId", "tags"],
       },
-      execute: async (args: { accountId?: string; documentId: string; tags?: string[]; tagIds?: string[] }) =>
-        client.tags.setForDocument(accountIdOrDefault(args.accountId), args.documentId, args.tagIds ?? args.tags ?? []),
+      execute: async (args: { accountId?: string; documentId: string; tags: string[] }) =>
+        client.tags.setForDocument(accountIdOrDefault(args.accountId), args.documentId, args.tags),
     }),
 
     schemaTool({
@@ -939,6 +946,29 @@ const FIELD_PROPERTIES = {
   is_active: { type: "boolean" },
 } as const;
 
+const HIDDEN_SIGNER_PROPERTIES = {
+  hide_signers: { type: ["boolean", "null"], description: "Hide the signers from each other. Paid plans only." },
+  hide_signer_count: { type: ["boolean", "null"], description: "Also hide how many signers there are; requires hide_signers." },
+} as const;
+
+const SIGNING_REQUEST_PROPERTIES = {
+  ...HIDDEN_SIGNER_PROPERTIES,
+  require_signature_image: { type: ["boolean", "null"], description: "Require a signature image before signing." },
+} as const;
+
+const REVIEW_PROPERTIES = {
+  approvers: {
+    type: "array",
+    description: "Contacts who must all approve before the first signing step. Paid plans only.",
+    items: {
+      type: "object",
+      properties: { id: { type: "string" }, verification_method: { type: "string", enum: ["Email", "Whatsapp"] } },
+      required: ["id"],
+    },
+  },
+  allow_handoff: { type: ["boolean", "null"], description: "Let a verified signer pass the document to another person once. Paid plans only." },
+} as const;
+
 const EXPIRATION_SCHEMA = {
   anyOf: [{ type: "string", format: "date-time" }, { enum: [""] }, { type: "integer" }, { type: "null" }],
 } as const;
@@ -992,6 +1022,8 @@ const ASSIGNMENT_ENTRY_SCHEMA = {
           signer_id: { type: "string" },
           sign_as: { type: "string", enum: SIGNER_CAPACITY_SCHEMA.enum.filter((value) => value !== null) },
           field_id: { type: "string" },
+          field_name: { type: ["string", "null"], description: "Name shown on this document instead of the field definition's." },
+          field_required: { type: ["boolean", "null"], description: "Overrides the field definition's is_required on this document." },
           display_settings: {
             type: "object",
             properties: {

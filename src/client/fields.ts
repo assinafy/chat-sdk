@@ -9,12 +9,13 @@
  */
 
 import { withQuery, type HttpClient } from "./http.js";
-import { workspaceOrSigner } from "./internal.js";
+import { idempotencyHeaders, workspaceOrSigner } from "./internal.js";
 import type {
   CreateFieldInput,
   FieldDefinition,
   FieldType,
   FieldValidationResult,
+  IdempotencyOptions,
   ListFieldsQuery,
   Page,
   UpdateFieldInput,
@@ -39,10 +40,10 @@ export class FieldsResource {
   /**
    * `POST /accounts/{accountId}/fields` — create a field definition.
    * Request sent: `{ name, type, choices?, display?, regex?, is_required?, is_active? }`. Response:
-   * {@link FieldDefinition}.
+   * {@link FieldDefinition}. An idempotency key makes a manual retry return the original.
    */
-  async create(accountId: string, input: CreateFieldInput): Promise<FieldDefinition> {
-    return this.http.post<FieldDefinition>(paths.collection(accountId), fieldBody(input));
+  async create(accountId: string, input: CreateFieldInput, options: IdempotencyOptions = {}): Promise<FieldDefinition> {
+    return this.http.post<FieldDefinition>(paths.collection(accountId), fieldBody(input), idempotencyHeaders(options));
   }
 
   /**

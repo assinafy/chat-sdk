@@ -1,6 +1,6 @@
 # Assinafy v1 API operation index
 
-This index lists the 164 published Assinafy v1 operations, their SDK methods, request and
+This index lists the 175 published Assinafy v1 operations, their SDK methods, request and
 response documentation, and authentication mode. Paths include the `/v1`
 prefix; SDK resource methods use a `baseUrl` that already contains it.
 
@@ -24,23 +24,23 @@ Authentication labels:
 
 | API group | Operations |
 | --- | ---: |
-| Accounts | 15 |
-| Assignments | 16 |
+| Accounts | 19 |
+| Assignments | 18 |
 | Authentication | 4 |
 | Contracts | 6 |
-| Documents | 21 |
+| Documents | 23 |
 | Embedded Signing | 6 |
 | Envelopes | 14 |
 | Fields | 8 |
 | OAuth | 4 |
 | Signers | 5 |
-| Signing | 27 |
+| Signing | 30 |
 | Tags | 4 |
 | Teams | 12 |
 | Templates | 1 |
 | Users | 6 |
 | Webhooks | 15 |
-| **Total** | **164** |
+| **Total** | **175** |
 
 ## Operations
 
@@ -60,6 +60,10 @@ Authentication labels:
 | GET | `/v1/accounts/{accountId}/stats` | `client.accounts.getStats` | [Request](API_REFERENCE.md#accounts-get-stats) | [Unwrapped response](API_REFERENCE.md#accounts-get-stats) | Bearer / API key |
 | GET | `/v1/accounts/{accountId}/customer` | `client.accounts.getCustomer` | [Request](API_REFERENCE.md#accounts-get-customer) | [Unwrapped response](API_REFERENCE.md#workspace-identity) | Bearer / API key (owner only, no OAuth) |
 | PUT | `/v1/accounts/{accountId}/customer` | `client.accounts.updateCustomer` | [Request](API_REFERENCE.md#accounts-update-customer) | [Unwrapped response](API_REFERENCE.md#workspace-identity) | Bearer / API key (owner only, no OAuth) |
+| GET | `/v1/accounts/{accountId}/document-retention` | `client.accounts.getDocumentRetention` | [Request](API_REFERENCE.md#accounts-get-document-retention) | [Unwrapped response](API_REFERENCE.md#document-retention) | Bearer / API key (owner only, no OAuth) |
+| PUT | `/v1/accounts/{accountId}/document-retention` | `client.accounts.updateDocumentRetention` | [Request](API_REFERENCE.md#accounts-update-document-retention) | [Unwrapped response](API_REFERENCE.md#document-retention) | Bearer / API key (owner only, no OAuth) |
+| GET | `/v1/accounts/{accountId}/document-retention/hidden` | `client.accounts.listHiddenDocuments` | [Request](API_REFERENCE.md#accounts-list-hidden-documents) | [Unwrapped response](API_REFERENCE.md#hidden-documents) | Bearer / API key (owner only, no OAuth) |
+| PUT | `/v1/accounts/{accountId}/document-retention/hidden/{documentId}/restore` | `client.accounts.restoreHiddenDocument` | [Request](API_REFERENCE.md#accounts-restore-hidden-document) | [Unwrapped response](API_REFERENCE.md#document-retention) | Bearer / API key (owner only, no OAuth) |
 
 ### Assignments
 
@@ -75,6 +79,8 @@ Authentication labels:
 | GET | `/v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification` | `client.assignments.getSignerIdentityReview` | [Request](API_REFERENCE.md#assignments-get-signer-identity-review) | [Unwrapped response](API_REFERENCE.md#assignments-get-signer-identity-review) | Bearer / API key |
 | GET | `/v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification/images/{name}` | `client.assignments.downloadSignerIdentityReviewImage` | [Request](API_REFERENCE.md#assignments-download-signer-identity-review-image) | [Raw response](API_REFERENCE.md#assignments-download-signer-identity-review-image) | Bearer / API key |
 | POST | `/v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification/review` | `client.assignments.reviewSignerIdentity` | [Request](API_REFERENCE.md#assignments-review-signer-identity) | [Unwrapped response](API_REFERENCE.md#assignments-review-signer-identity) | Bearer / API key |
+| GET | `/v1/documents/{documentId}/signers/{signerId}/replacement` | `client.assignments.previewSignerReplacement` | [Request](API_REFERENCE.md#assignments-preview-signer-replacement) | [Unwrapped response](API_REFERENCE.md#signer-replacement) | Bearer / API key (sender only, no OAuth) |
+| POST | `/v1/documents/{documentId}/signers/{signerId}/replacement` | `client.assignments.replaceSigner` | [Request](API_REFERENCE.md#assignments-replace-signer) | [Unwrapped response](API_REFERENCE.md#assignments-replace-signer) | Bearer / API key (sender only, no OAuth) |
 
 ### Authentication
 
@@ -111,6 +117,8 @@ Authentication labels:
 | PATCH | `/v1/documents/{documentId}` | `client.documents.rename` | [Request](API_REFERENCE.md#documents-rename) | [Unwrapped response](API_REFERENCE.md#documents-rename) | Bearer / API key |
 | GET | `/v1/documents/{documentId}/download/{artifactName}` | `client.documents.download` | [Request](API_REFERENCE.md#documents-download) | [Raw response](API_REFERENCE.md#documents-download) | Bearer / API key or signer access code |
 | GET | `/v1/documents/{documentSignatureHash}/verify` | `client.documents.verify` | [Request](API_REFERENCE.md#documents-verify) | [Unwrapped response](API_REFERENCE.md#documents-verify) | Public |
+| GET | `/v1/documents/{documentId}/retention` | `client.documents.getRetention` | [Request](API_REFERENCE.md#documents-get-retention) | [Unwrapped response](API_REFERENCE.md#document-retention) | Bearer / API key (owner only, no OAuth) |
+| PUT | `/v1/documents/{documentId}/retention/keep` | `client.documents.keep` | [Request](API_REFERENCE.md#documents-keep) | [Unwrapped response](API_REFERENCE.md#document-retention) | Bearer / API key (owner only, no OAuth) |
 | GET | `/v1/accounts/{accountId}/documents/{documentId}/tags` | `client.tags.listForDocument` | [Request](API_REFERENCE.md#tags-list-for-document) | [Unwrapped response](API_REFERENCE.md#tags-list-for-document) | Bearer / API key |
 | PUT | `/v1/accounts/{accountId}/documents/{documentId}/tags` | `client.tags.setForDocument` | [Request](API_REFERENCE.md#tags-set-for-document) | [Unwrapped response](API_REFERENCE.md#tags-set-for-document) | Bearer / API key |
 | POST | `/v1/accounts/{accountId}/documents/{documentId}/tags` | `client.tags.addToDocument` | [Request](API_REFERENCE.md#tags-add-to-document) | [Unwrapped response](API_REFERENCE.md#tags-add-to-document) | Bearer / API key |
@@ -184,6 +192,9 @@ it at the host root. The SDK derives that origin from the configured `baseUrl`.
 | GET | `/v1/signers/identity-verification` | `client.signature.getIdentityVerification` | [Request](API_REFERENCE.md#signature-get-identity-verification) | [Unwrapped response](API_REFERENCE.md#signature-get-identity-verification) | Signer access code |
 | POST | `/v1/signers/identity-verification` | `client.signature.startIdentityVerification` | [Request](API_REFERENCE.md#signature-start-identity-verification) | [Unwrapped response](API_REFERENCE.md#signature-start-identity-verification) | Signer access code |
 | PUT | `/v1/signers/language` | `client.signature.setLanguage` | [Request](API_REFERENCE.md#signature-set-language) | [Unwrapped response](API_REFERENCE.md#signer-language) | Signer access code |
+| GET | `/v1/signers/workflow` | `client.signature.getWorkflow` | [Request](API_REFERENCE.md#signature-get-workflow) | [Unwrapped response](API_REFERENCE.md#signer-workflow) | Signer access code |
+| POST | `/v1/signers/handoff` | `client.signature.handoff` | [Request](API_REFERENCE.md#signature-handoff) | [Unwrapped response](API_REFERENCE.md#signature-handoff) | Signer access code |
+| POST | `/v1/signers/approve` | `client.signature.approve` | [Request](API_REFERENCE.md#signature-approve) | [Unwrapped response](API_REFERENCE.md#signature-approve) | Signer access code |
 
 ### Tags
 
@@ -279,19 +290,12 @@ The SDK does not expose an API-key creation route.
 
 ## Common list parameters
 
-The document's introduction states that list endpoints accept `search`, `page`,
-`per-page` (max 50) and `sort`, and report `X-Pagination-*` headers. Where a
-list operation does not repeat those parameters itself, the SDK still forwards
-them from that common contract, and only when the caller supplies them:
+List operations accept `search`, `page`, `per-page` (max 50) and `sort` as each one
+declares, and report `X-Pagination-*` headers. The SDK sends them only when supplied.
 
-| SDK method | Common parameters forwarded |
-| --- | --- |
-| `client.tags.list` | `sort`, `page`, `per-page` |
-| `client.signers.list` | `sort` |
-| `client.signature.listDocuments`, `client.signature.listDocumentsAsWorkspace` | `search`, `sort` |
-
-The SDK omits deprecated signer-document filters and upload tags.
-Template lists accept `status`, `tags` and `sort` directly.
+The SDK omits deprecated upload tags. Template and signer-document lists accept
+their filters directly. `client.accounts.listHiddenDocuments` accepts up to 100
+records a page.
 
 ## Signer access codes
 

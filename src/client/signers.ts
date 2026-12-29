@@ -10,9 +10,10 @@
  */
 
 import { withQuery, type HttpClient } from "./http.js";
-import { pageQuery, signerTransport, withAccessCode } from "./internal.js";
+import { idempotencyHeaders, pageQuery, signerTransport, withAccessCode } from "./internal.js";
 import type {
   CreateSignerInput,
+  IdempotencyOptions,
   ListSignersQuery,
   Page,
   Signer,
@@ -71,11 +72,13 @@ export class SignersResource {
   /**
    * `POST /accounts/{accountId}/signers` — request `{ full_name, email?,
    * whatsapp_phone_number?, government_id? }`. Response: the new {@link Signer}.
-   * An undeliverable email returns `400` with code `InvalidEmail`.
+   * An undeliverable email returns `400` with code `InvalidEmail`. An idempotency
+   * key makes a manual retry return the original signer.
    */
-  async create(accountId: string, input: CreateSignerInput): Promise<Signer> {
+  async create(accountId: string, input: CreateSignerInput, options: IdempotencyOptions = {}): Promise<Signer> {
     const { full_name, email, whatsapp_phone_number, government_id } = input;
-    return this.http.post<Signer>(paths.collection(accountId), { full_name, email, whatsapp_phone_number, government_id });
+    return this.http.post<Signer>(paths.collection(accountId),
+      { full_name, email, whatsapp_phone_number, government_id }, idempotencyHeaders(options));
   }
 
   /** `GET /accounts/{accountId}/signers/{signerId}` — one {@link Signer}. */
@@ -85,12 +88,15 @@ export class SignersResource {
 
   /**
    * `PUT /accounts/{accountId}/signers/{signerId}` — request `{ full_name?,
-   * email?, whatsapp_phone_number?, government_id? }`. Response: the updated
-   * {@link Signer}.
+   * email?, whatsapp_phone_number?, government_id?, cancel_previous_links? }`.
+   * Response: the updated {@link Signer}. Null clears a contact field.
+   * `cancel_previous_links: true` with a new email or number also stops the links
+   * already sent that open a document without a code; resend to deliver new ones.
    */
   async update(accountId: string, signerId: string, input: UpdateSignerInput): Promise<Signer> {
-    const { full_name, email, whatsapp_phone_number, government_id } = input;
-    return this.http.put<Signer>(paths.item(accountId, signerId), { full_name, email, whatsapp_phone_number, government_id });
+    const { full_name, email, whatsapp_phone_number, government_id, cancel_previous_links } = input;
+    return this.http.put<Signer>(paths.item(accountId, signerId),
+      { full_name, email, whatsapp_phone_number, government_id, cancel_previous_links });
   }
 
   /** `DELETE /accounts/{accountId}/signers/{signerId}` — resolves on success. */

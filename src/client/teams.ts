@@ -1,5 +1,6 @@
 import { withQuery, type HttpClient } from "./http.js";
-import type { CreateTeamInput, Team, TeamCredentialReach, UpdateTeamCredentialsInput } from "./types.js";
+import { idempotencyHeaders } from "./internal.js";
+import type { CreateTeamInput, IdempotencyOptions, Team, TeamCredentialReach, UpdateTeamCredentialsInput } from "./types.js";
 
 const paths = {
   collection: (accountId: string) => `/accounts/${encodeURIComponent(accountId)}/teams`,
@@ -18,9 +19,9 @@ export class TeamsResource {
     return this.http.get(paths.collection(accountId));
   }
 
-  /** Create a team. Visibility defaults to team. OAuth writes require teams:write. */
-  async create(accountId: string, { name, visibility }: CreateTeamInput): Promise<Team> {
-    return this.http.post(paths.collection(accountId), { name, visibility });
+  /** Create a team. Visibility defaults to team. OAuth writes require teams:write. A key makes a manual retry return the original. */
+  async create(accountId: string, { name, visibility }: CreateTeamInput, options: IdempotencyOptions = {}): Promise<Team> {
+    return this.http.post(paths.collection(accountId), { name, visibility }, idempotencyHeaders(options));
   }
 
   /** Change the name or visibility of a team, preserving omitted settings. */

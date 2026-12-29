@@ -27,6 +27,8 @@ import type {
   SearchSignerDocumentsQuery,
   SignFieldEntry,
   SignerSelf,
+  SignerHandoffInput,
+  SignerWorkflow,
   Language,
   StartIdentityVerificationInput,
 } from "./types.js";
@@ -44,6 +46,9 @@ const paths = {
   copyDownload: (token: string) => `/signers/downloads/${encodeURIComponent(token)}`,
   identityVerification: () => `/signers/identity-verification`,
   acceptTerms: () => `/signers/accept-terms`,
+  workflow: () => "/signers/workflow",
+  handoff: () => "/signers/handoff",
+  approve: () => "/signers/approve",
   language: () => "/signers/language",
   stopReminders: () => "/signers/stop-reminders",
   verify: () => `/verify`,
@@ -82,6 +87,42 @@ export class SignatureResource {
    */
   async self(accessCode: string): Promise<SignerSelf> {
     return this.signer.get<SignerSelf>(withAccessCode(paths.self(), accessCode));
+  }
+
+  /**
+   * `GET /signers/workflow` — `{ role, handoff }` for a verified participant.
+   * An `approver` calls {@link approve} or {@link decline} instead of signing.
+   * `handoff` is null unless the signer may pass the documents on.
+   */
+  async getWorkflow(accessCode: string): Promise<SignerWorkflow> {
+    return this.signer.get(withAccessCode(paths.workflow(), accessCode));
+  }
+
+  /**
+   * `POST /signers/handoff` — pass the pending documents to another person, when
+   * the sender allowed it. Send every `handoff.documents[].id` in order, with
+   * contact details for each of `handoff.channels`; an existing workspace contact
+   * is refused. The current links stop working and the new person is invited.
+   * A document can be handed off once. Never retried automatically.
+   */
+  async handoff(accessCode: string, input: SignerHandoffInput): Promise<void> {
+    const { document_ids, full_name, reason, email, whatsapp_phone_number } = input;
+    await this.signer.post(withAccessCode(paths.handoff(), accessCode), {
+      document_ids, full_name, reason, email, whatsapp_phone_number,
+    });
+  }
+
+  /**
+   * `POST /signers/approve` — approve the current document as a verified
+   * approver, without signing it. Send `scrolled_to_end: true` only after the
+   * approver reaches the end of a document that requires it. `409` when the
+   * code is not an approver's or the review is no longer pending.
+   */
+  async approve(accessCode: string, options: { scrolled_to_end?: boolean } = {}): Promise<void> {
+    const { scrolled_to_end } = options;
+    assertScrolled(scrolled_to_end);
+    await this.signer.post(withAccessCode(paths.approve(), accessCode),
+      scrolled_to_end === undefined ? undefined : { scrolled_to_end });
   }
 
   /** Choose the signing page and message language before verification. Persists in this workspace. */
@@ -249,9 +290,9 @@ export class SignatureResource {
    * `GET /signers/{signerId}/documents` as the signer — the documents the
    * signer is party to, paginated via `X-Pagination-*`.
    *
-   * Query sent: `search`, `sort`, `envelope_id`, `page`, `per-page`. The `status`, `method`
-   * and `tags` members of {@link ListSignerDocumentsQuery} are not part of this
-   * operation and are ignored.
+   * Query sent: `status`, `method`, `envelope_id`, `search`, `tags`, `sort`, `page`,
+   * `per-page`. The API ignores `tags` with a signer code. `is_readable` tells
+   * whether this code can open each document now.
    */
   async listDocuments(
     signerId: string,
@@ -278,7 +319,7 @@ export class SignatureResource {
 
   /**
    * `GET /signers/{signerId}/documents/search` as the signer — lightweight
-   * search over the signer's documents. Query: `search`, `envelope_id`.
+   * search over the signer's documents, with the filters of {@link listDocuments}.
    * A string remains accepted as shorthand for `{ search }`. Returns compact
    * {@link Document} objects.
    */
@@ -376,19 +417,27 @@ export class SignatureResource {
   }
 }
 
-/** Query members the signer-document list operation declares. */
-function signingPath(path: string, code: string, scrolled?: boolean): string {
+/** The declaration is recorded on the certificate page, so only a real boolean is accepted. */
+function assertScrolled(scrolled: unknown): void {
   if (scrolled !== undefined && typeof scrolled !== "boolean") {
     throw new ConfigurationError("scrolled_to_end must be a boolean");
   }
+}
+
+function signingPath(path: string, code: string, scrolled?: boolean): string {
+  assertScrolled(scrolled);
   return withAccessCode(path, code, { scrolled_to_end: scrolled });
 }
 
+/** Filters shared by the signer-document list and search operations. */
 function signerDocumentsQuery(query: ListSignerDocumentsQuery): Record<string, unknown> {
-  return { search: query.search, sort: query.sort, envelope_id: query.envelope_id, ...pageQuery(query.page, query.perPage) };
+  return {
+    status: csv(query.status), method: query.method, envelope_id: query.envelope_id, search: query.search,
+    tags: csv(query.tags), sort: query.sort, ...pageQuery(query.page, query.perPage),
+  };
 }
 
-/** Preserve the string shorthand while sending only declared fields. */
+/** A string is shorthand for `{ search }`. */
 function searchDocumentsQuery(query: string | SearchSignerDocumentsQuery): Record<string, unknown> {
-  return typeof query === "string" ? { search: query } : { search: query.search, envelope_id: query.envelope_id };
+  return signerDocumentsQuery(typeof query === "string" ? { search: query } : query);
 }

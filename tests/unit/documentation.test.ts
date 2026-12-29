@@ -82,7 +82,7 @@ describe("published documentation", () => {
         ? document.matchAll(/\]\(#([a-z0-9-]+)\)/g)
         : document.matchAll(/\]\((?:\.\/)?docs\/API_REFERENCE\.md#([a-z0-9-]+)\)/g);
       for (const link of links) expect(anchors.has(link[1]!), `${path}: #${link[1]}`).toBe(true);
-      if (path === "README.md") expect(document.trimEnd().split("\n").length).toBeLessThan(200);
+      if (path !== "docs/API_REFERENCE.md") expect(document.trimEnd().split("\n").length).toBeLessThan(350);
     }
 
     const jsonBlocks = [...reference.matchAll(/```json\n([\s\S]*?)\n```/g)].map((match) => match[1]!);

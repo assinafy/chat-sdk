@@ -23,7 +23,7 @@ export type AuthStrategy =
 
 /** Constructor options for {@link HttpClient}. */
 export interface HttpClientOptions {
-  /** Base URL including version, e.g. `https://sandbox.assinafy.com.br/v1`. */
+  /** Base URL including version, e.g. `https://api.assinafy.com.br/v1`. */
   baseUrl: string;
   /** How requests should authenticate. */
   auth: AuthStrategy;
@@ -75,11 +75,12 @@ export interface ResponseWithMeta<T> {
  * User-Agent never drifts from the published version.
  */
 declare const __SDK_VERSION__: string | undefined;
-const VERSION = typeof __SDK_VERSION__ !== "undefined" ? __SDK_VERSION__ : "2.13.0";
+const VERSION = typeof __SDK_VERSION__ !== "undefined" ? __SDK_VERSION__ : "2.14.0";
 const DEFAULT_USER_AGENT = `@assinafy/chat-sdk/${VERSION}`;
 const RETRYABLE_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
 const RETRYABLE_METHOD = new Set(["GET", "HEAD", "OPTIONS"]);
 const TRANSIENT_ERROR_CODE = new Set(["ECONNRESET", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN"]);
+const MAX_RETRY_WAIT_MS = 60_000;
 const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 /**
@@ -278,7 +279,8 @@ export class HttpClient {
     if (response.status === 204) {
       data = undefined as T;
     } else if (contentType.includes("application/json")) {
-      const json = (await response.json()) as ApiEnvelope<T> | T;
+      const text = await response.text();
+      const json = (text ? JSON.parse(text) : undefined) as ApiEnvelope<T> | T;
       if (isEnvelope(json)) {
         data = json.data as T;
         message = json.message;
@@ -409,9 +411,11 @@ export class HttpClient {
       }
       if (response.ok) return { response, rateLimit };
 
-      if (this.shouldRetry(response.status, attempt, method)) {
+      const wait = this.backoff(attempt, response.headers);
+      // A longer Retry-After belongs to the caller: the error carries it as `retryAfterSeconds`.
+      if (wait <= MAX_RETRY_WAIT_MS && this.shouldRetry(response.status, attempt, method)) {
         await response.body?.cancel().catch(() => undefined);
-        await this.sleep(this.backoff(attempt, response.headers), init.signal);
+        await this.sleep(wait, init.signal);
         attempt++;
         continue;
       }

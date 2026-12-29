@@ -411,7 +411,7 @@ describe("createChatTools", () => {
     await expect(runTool(tools, "list_templates", { page: 0 })).rejects.toThrow(/at least 1/);
     await expect(
       runTool(tools, "estimate_assignment_cost", { documentId: "document" }),
-    ).resolves.toBeDefined();
+    ).rejects.toThrow(/any allowed shape/);
     await expect(
       runTool(tools, "instantiate_template", {
         templateId: "template",
@@ -437,12 +437,12 @@ describe("createChatTools", () => {
       search_documents: {},
       list_document_statuses: {},
       create_assignment: { documentId: "d1", method: "virtual", signers: [{ id: "s1" }] },
-      estimate_assignment_cost: { documentId: "d1" },
+      estimate_assignment_cost: { documentId: "d1", signers: [{}] },
       list_templates: {},
       instantiate_template: { templateId: "t1", signers: [{ role_id: "r1", id: "s1" }] },
       list_tags: {},
       create_tag: { name: "Legal" },
-      tag_document: { documentId: "d1", tagIds: ["tag1"] },
+      tag_document: { documentId: "d1", tags: ["Tag"] },
       list_fields: {},
       create_field: { type: "text", name: "Reference" },
       get_field: { fieldId: "f1" },

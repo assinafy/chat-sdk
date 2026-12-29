@@ -44,7 +44,7 @@ describe("Assinafy production OpenAPI contract", () => {
     const documented = [...coverage.matchAll(/^\| (GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) \| `([^`]+)` \|/gm)]
       .map((match) => `${match[1]} ${match[2]}`);
 
-    expect(published).toHaveLength(164);
+    expect(published).toHaveLength(175);
     expect(new Set(documented).size).toBe(documented.length);
     expect(documented.sort()).toEqual(published.sort());
 
@@ -118,12 +118,13 @@ describe("Assinafy production OAuth contract", () => {
 });
 
 /**
- * Webhook endpoints, two-factor and identity routes are served by production.
+ * Webhook endpoint, two-factor, identity, retention, replacement and approval routes are served by production.
  * An unauthenticated workspace request must be
  * challenged with `401`, which proves the route exists without credentials.
  */
-describe("Assinafy production webhook-endpoint and two-factor routes", () => {
+describe("Assinafy production authenticated routes", () => {
   const client = new AssinafyClient();
+  const ID = "000000000000000000000000";
 
   it.each([
     ["webhooks.listEndpoints", () => client.webhooks.listEndpoints("contractprobe")],
@@ -135,6 +136,17 @@ describe("Assinafy production webhook-endpoint and two-factor routes", () => {
     ["signature.getIdentityVerification", () => client.signature.getIdentityVerification("contractprobe")],
     ["signature.startIdentityVerification", () => client.signature.startIdentityVerification("contractprobe", { consent: true })],
     ["signature.stopReminders", () => client.signature.stopReminders("contractprobe")],
+    ["accounts.getDocumentRetention", () => client.accounts.getDocumentRetention(ID)],
+    ["accounts.updateDocumentRetention", () => client.accounts.updateDocumentRetention(ID, { period: null })],
+    ["accounts.listHiddenDocuments", () => client.accounts.listHiddenDocuments(ID)],
+    ["accounts.restoreHiddenDocument", () => client.accounts.restoreHiddenDocument(ID, ID)],
+    ["documents.getRetention", () => client.documents.getRetention(ID)],
+    ["documents.keep", () => client.documents.keep(ID)],
+    ["assignments.previewSignerReplacement", () => client.assignments.previewSignerReplacement(ID, ID)],
+    ["assignments.replaceSigner", () => client.assignments.replaceSigner(ID, ID, { document_ids: [ID], signer_id: ID, reason: "probe" })],
+    ["signature.getWorkflow", () => client.signature.getWorkflow("contractprobe")],
+    ["signature.handoff", () => client.signature.handoff("contractprobe", { document_ids: [ID], full_name: "Probe", reason: "probe" })],
+    ["signature.approve", () => client.signature.approve("contractprobe")],
   ])("challenges an unauthenticated %s with 401", async (_name, call) => {
     const failure = await call().then(() => undefined, (error: unknown) => error);
     expect(failure).toBeInstanceOf(ApiError);

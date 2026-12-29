@@ -7,7 +7,7 @@
  *
  * Run with:
  *   ASSINAFY_API_KEY=... ASSINAFY_ACCOUNT_ID=... \
- *   ASSINAFY_BASE_URL=https://sandbox.assinafy.com.br/v1 \
+ *   ASSINAFY_BASE_URL=https://api.assinafy.com.br/v1 \
  *     npx tsx examples/live-cli.ts
  */
 import { createInterface } from "node:readline/promises";
@@ -57,7 +57,7 @@ async function main(): Promise<void> {
   });
 
   chat.onCommand("status", async (thread, msg) => {
-    const id = msg.text.replace(/^[/!]status\s*/i, "").trim();
+    const id = msg.text.replace(/^\s*[/!]status\s*/i, "").trim();
     if (!id) {
       await thread.post("Usage: `/status <document-id>`");
       return;
@@ -90,7 +90,11 @@ async function main(): Promise<void> {
     const line = (await rl.question("> ")).trim();
     if (!line) continue;
     const before = memory.sentCount;
-    await memory.receive({ text: line });
+    try {
+      await memory.receive({ text: line });
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : error);
+    }
     for (const out of memory.outbox.slice(before)) {
       if (out.text) console.log(out.text);
       if (out.card) console.log(renderText(out.card));

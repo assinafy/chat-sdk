@@ -9,19 +9,25 @@
  */
 
 import { withQuery, type HttpClient } from "./http.js";
-import { toUploadBlob } from "./internal.js";
+import { idempotencyHeaders, pageQuery, toUploadBlob } from "./internal.js";
 import type {
   Account,
   AccountTheme,
   AccountIdentity,
   UpdateAccountIdentityInput,
+  AccountLogo,
   AccountUsage,
   NotificationPolicy,
   UpdateNotificationPolicyInput,
   CreateAccountInput,
   DeleteAccountInput,
+  DocumentRetention,
+  DocumentRetentionSetting,
   DocumentStatsQuery,
   DocumentStatsRow,
+  HiddenDocument,
+  IdempotencyOptions,
+  Page,
   UpdateAccountInput,
 } from "./types.js";
 
@@ -31,6 +37,7 @@ const paths = {
   theme: (accountId: string) => `/accounts/${encodeURIComponent(accountId)}/theme`,
   logo: (accountId: string) => `/accounts/${encodeURIComponent(accountId)}/logo`,
   stats: (accountId: string) => `/accounts/${encodeURIComponent(accountId)}/stats`,
+  retention: (accountId: string) => `/accounts/${encodeURIComponent(accountId)}/document-retention`,
 };
 
 /** Input for uploading an account logo via multipart/form-data. */
@@ -49,10 +56,11 @@ export class AccountsResource {
     return this.http.get<Account[]>(paths.collection());
   }
 
-  /** Create a new workspace account owned by the authenticated user. */
-  async create(input: CreateAccountInput): Promise<Account> {
-    const { name, notification_sender_type } = input;
-    return this.http.post<Account>(paths.collection(), { name, notification_sender_type });
+  /** Create a workspace owned by the authenticated user. An idempotency key makes a manual retry return it again. */
+  async create(input: CreateAccountInput, options: IdempotencyOptions = {}): Promise<Account> {
+    const { name, primary_color, secondary_color, notification_sender_type } = input;
+    return this.http.post<Account>(paths.collection(),
+      { name, primary_color, secondary_color, notification_sender_type }, idempotencyHeaders(options));
   }
 
   /** Fetch a single workspace account by id. */
@@ -97,8 +105,9 @@ export class AccountsResource {
 
   /** Update a workspace account's profile. */
   async update(accountId: string, input: UpdateAccountInput): Promise<Account> {
-    const { name, notification_sender_type, require_mfa } = input;
-    return this.http.put<Account>(paths.item(accountId), { name, notification_sender_type, require_mfa });
+    const { name, primary_color, secondary_color, notification_sender_type, require_mfa } = input;
+    return this.http.put<Account>(paths.item(accountId),
+      { name, primary_color, secondary_color, notification_sender_type, require_mfa });
   }
 
   /**
@@ -134,16 +143,47 @@ export class AccountsResource {
     return this.http.rawRequest(paths.logo(accountId));
   }
 
-  /** Upload or replace the account logo image. */
-  async uploadLogo(accountId: string, input: UploadAccountLogoInput): Promise<void> {
+  /** Upload or replace the account logo: PNG, JPEG or WebP. Returns the stored file's type and version. */
+  async uploadLogo(accountId: string, input: UploadAccountLogoInput): Promise<AccountLogo> {
     const form = new FormData();
     const blob = toUploadBlob(input.body, input.contentType, "image/png");
     form.append("file", blob, input.filename);
-    await this.http.request<unknown>(paths.logo(accountId), { method: "POST", body: form });
+    return (await this.http.request<AccountLogo>(paths.logo(accountId), { method: "POST", body: form })).data;
   }
 
   /** Delete the account logo. */
   async deleteLogo(accountId: string): Promise<void> {
     await this.http.delete<unknown>(paths.logo(accountId));
+  }
+
+  /**
+   * `GET /accounts/{accountId}/document-retention` — `{ period }`, or a null
+   * period when finished documents are kept. Owners only, on a plan with its
+   * own retention period (`403 PlanRestricted` otherwise).
+   */
+  getDocumentRetention(accountId: string): Promise<DocumentRetentionSetting> {
+    return this.http.get(paths.retention(accountId));
+  }
+
+  /**
+   * `PUT /accounts/{accountId}/document-retention` — `{ period }` of `P3M`,
+   * `P6M`, `P12M`, `P24M` or `P60M`; null turns retention off. Applies to
+   * documents already finished: owners are emailed seven days before a document
+   * is hidden, and its files and signer data are erased thirty days after that.
+   * Changing the period withdraws hidings already announced.
+   */
+  async updateDocumentRetention(accountId: string, input: DocumentRetentionSetting): Promise<DocumentRetentionSetting> {
+    const { period } = input;
+    return this.http.put(paths.retention(accountId), { period });
+  }
+
+  /** `GET .../document-retention/hidden` — hidden documents not erased yet, newest first; up to 100 a page. Owners only, on any plan. */
+  async listHiddenDocuments(accountId: string, query: { page?: number; perPage?: number } = {}): Promise<Page<HiddenDocument>> {
+    return this.http.getPage(withQuery(`${paths.retention(accountId)}/hidden`, pageQuery(query.page, query.perPage, 100)));
+  }
+
+  /** `PUT .../document-retention/hidden/{documentId}/restore` — bring a hidden document back and keep it. `410` once its erasure started. */
+  restoreHiddenDocument(accountId: string, documentId: string): Promise<DocumentRetention> {
+    return this.http.put(`${paths.retention(accountId)}/hidden/${encodeURIComponent(documentId)}/restore`);
   }
 }

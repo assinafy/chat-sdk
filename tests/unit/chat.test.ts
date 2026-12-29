@@ -49,7 +49,8 @@ describe("Chat", () => {
       args.push(msg.text);
     });
     await adapter.receive({ text: "/status doc-1" });
-    expect(args).toEqual(["/status doc-1"]);
+    await adapter.receive({ text: "/status doc-1\nplease" });
+    expect(args).toEqual(["/status doc-1", "/status doc-1\nplease"]);
   });
 
   it("matches arbitrary regexes via onNewMessage", async () => {

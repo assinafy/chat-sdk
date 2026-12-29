@@ -66,7 +66,11 @@ function renderElementText(el: CardElement): string {
   }
 }
 
-/** Render a card to GitHub-flavored markdown. */
+/**
+ * Render a card to GitHub-flavored markdown. Titles, headings and `Text` are
+ * emitted as written, so they may hold markdown; document and signer names,
+ * fields, options and table cells are escaped as data.
+ */
 export function renderMarkdown(card: Card): string {
   const lines: string[] = [];
   if (card.title) lines.push(`## ${card.title}`);
@@ -91,7 +95,7 @@ function renderElementMarkdown(el: CardElement): string {
         .filter((x): x is string => Boolean(x))
         .join("\n");
     case "fields":
-      return el.fields.map((f) => `- **${f.label}:** ${f.value}`).join("\n");
+      return el.fields.map((f) => `- **${escapeMarkdown(f.label)}:** ${escapeMarkdown(f.value)}`).join("\n");
     case "link-button":
       return `[${escapeMarkdownLabel(el.label)}](${escapeMarkdownUrl(el.url)})`;
     case "button":
@@ -101,37 +105,36 @@ function renderElementMarkdown(el: CardElement): string {
     case "image":
       return `![${escapeMarkdownLabel(el.alt ?? "")}](${escapeMarkdownUrl(el.url)})`;
     case "table": {
-      const header = `| ${el.headers.map(escapeTableCell).join(" | ")} |`;
+      const header = `| ${el.headers.map(escapeMarkdown).join(" | ")} |`;
       const sep = `| ${el.headers.map((_, i) => alignTo(el.align?.[i])).join(" | ")} |`;
-      const rows = el.rows.map((r) => `| ${r.map(escapeTableCell).join(" | ")} |`).join("\n");
+      const rows = el.rows.map((r) => `| ${r.map(escapeMarkdown).join(" | ")} |`).join("\n");
       return `${header}\n${sep}\n${rows}`;
     }
     case "select":
-      return `**${el.label ?? "Select"}**: ${el.options.map((o) => o.label).join(", ")}`;
+      return `**${escapeMarkdown(el.label ?? "Select")}**: ${el.options.map((o) => escapeMarkdown(o.label)).join(", ")}`;
     case "radio-select":
-      return `**${el.label ?? "Select one"}**: ${el.options.map((o) => o.label).join(", ")}`;
+      return `**${escapeMarkdown(el.label ?? "Select one")}**: ${el.options.map((o) => escapeMarkdown(o.label)).join(", ")}`;
     case "document-preview":
       return [
-        `**${el.name}**`,
-        `Status: \`${el.status}\``,
+        `**${escapeMarkdown(el.name)}**`,
+        `Status: \`${el.status.replace(/[`\r\n]/g, "")}\``,
         el.signingUrl ? `[Open document](${escapeMarkdownUrl(el.signingUrl)})` : undefined,
       ]
         .filter((x): x is string => Boolean(x))
         .join("\n");
     case "signer-status":
       return el.signers
-        .map((s) => `- [${s.completed ? "x" : " "}] ${s.name}${s.email ? ` <${s.email}>` : ""}`)
+        .map((s) => `- [${s.completed ? "x" : " "}] ${escapeMarkdown(s.name)}${s.email ? ` <${s.email.replace(/[<>\s]/g, "")}>` : ""}`)
         .join("\n");
   }
 }
 
 /**
- * Escape a markdown table cell so embedded `|` characters and newlines don't
- * break the GFM table layout. Pipes are backslash-escaped; newlines become
- * `<br>` (the only line-break GFM honors inside a cell).
+ * Escape data so a name cannot add links, images or HTML, or break a table.
+ * Newlines become `<br>` (the only line-break GFM honors inside a cell).
  */
-function escapeTableCell(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\r?\n/g, "<br>");
+function escapeMarkdown(value: string): string {
+  return value.replace(/[\\`*_~[\]<>|]/g, "\\$&").replace(/\r?\n/g, "<br>");
 }
 
 function alignTo(a: "left" | "center" | "right" | undefined): string {

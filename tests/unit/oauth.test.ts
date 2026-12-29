@@ -243,6 +243,8 @@ describe("readAuthorizationCallback", () => {
     ["a bare query string", `code=abc&state=s-1234567890&${iss}`],
     ["a bare query with an unescaped issuer", `code=abc&state=s-1234567890&iss=${ISSUER}`],
     ["a prefixed query with an unescaped issuer", `?code=abc&state=s-1234567890&iss=${ISSUER}`],
+    ["a request path with parameters", `/oauth/callback;session=1?code=abc&state=s-1234567890&${iss}`],
+    ["a request path", `/oauth/callback?state=s-1234567890&code=abc&${iss}`],
     ["URLSearchParams", new URLSearchParams(`code=abc&state=s-1234567890&${iss}`)],
     ["a URL object", new URL(`${REDIRECT}?code=abc&state=s-1234567890&${iss}`)],
     ["an Express query object", { code: "abc", state: "s-1234567890", iss: ISSUER }],

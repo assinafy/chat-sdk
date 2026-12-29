@@ -10,15 +10,17 @@
 
 import { withQuery, type HttpClient } from "./http.js";
 import { ConfigurationError } from "./errors.js";
-import { anonymousTransport, csv, pageQuery, toUploadBlob, workspaceOrSigner } from "./internal.js";
+import { anonymousTransport, csv, idempotencyHeaders, pageQuery, toUploadBlob, workspaceOrSigner } from "./internal.js";
 import type {
   Document,
   Signer,
   SignerDocument,
   DocumentActivity,
   DocumentArtifactName,
+  DocumentRetention,
   DocumentStatus,
   DocumentVerificationResult,
+  IdempotencyOptions,
   ListDocumentsQuery,
   Page,
   PublicDocument,
@@ -91,9 +93,10 @@ export class DocumentsResource {
 
   /**
    * `GET /accounts/{accountId}/documents/search` — query `search`, `status`,
-   * `envelope_id`, `sort`, `page`, `per-page`. Returns a compact document representation
-   * (no expanded assignment/pages) — cheaper than {@link list} when you only
-   * need to resolve names/ids.
+   * `envelope_id`, `method`, `tags`, `expand`, `sort`, `page`, `per-page`. Returns a compact
+   * document representation (no expanded assignment/pages) — cheaper than
+   * {@link list} when you only need to resolve names/ids.
+   * `expand: "awaiting_certification"` adds that flag to each document.
    */
   async search(accountId: string, query: SearchDocumentsQuery = {}): Promise<Page<Document>> {
     return this.http.getPage<Document>(
@@ -101,6 +104,9 @@ export class DocumentsResource {
         search: query.search,
         status: csv(query.status),
         envelope_id: query.envelope_id,
+        method: query.method,
+        tags: csv(query.tags),
+        expand: query.expand,
         sort: query.sort,
         ...pageQuery(query.page, query.perPage),
       }),
@@ -130,12 +136,14 @@ export class DocumentsResource {
    * {@link Document} (status `uploaded`, then `metadata_processing` →
    * `metadata_ready`).
    *
-   * Assinafy accepts files up to 25 MB and documents up to 2,000 pages.
+   * Assinafy accepts PDF, DOC, DOCX and ODT files up to 25 MB and 2,000 pages.
+   * Supply `options.idempotencyKey` to retrieve the original document on a
+   * manual retry after a lost response; the SDK never retries the upload.
    * The body can be a Blob (Browser / Bun), an ArrayBuffer, or a Uint8Array
    * (Node). For Node, prefer reading the file with `fs.readFile` and passing
    * the resulting Buffer (Buffers are Uint8Arrays).
    */
-  async upload(accountId: string, input: UploadDocumentInput): Promise<Document> {
+  async upload(accountId: string, input: UploadDocumentInput, options: IdempotencyOptions = {}): Promise<Document> {
     const size = input.body instanceof Blob ? input.body.size : input.body.byteLength;
     if (size > MAX_UPLOAD_BYTES) {
       throw new ConfigurationError("DocumentsResource.upload accepts files up to 25 MB");
@@ -149,6 +157,7 @@ export class DocumentsResource {
     const response = await this.http.request<Document>(paths.collection(accountId), {
       method: "POST",
       body: form,
+      ...idempotencyHeaders(options),
     });
     return response.data;
   }
@@ -183,6 +192,16 @@ export class DocumentsResource {
     await this.http.delete<unknown>(withQuery(paths.item(documentId), {
       unassigned_only: options.unassignedOnly,
     }));
+  }
+
+  /** `GET /documents/{documentId}/retention` — `{ deletes_on, kept }` under the workspace's retention period. Owners only, plan permitting. */
+  getRetention(documentId: string): Promise<DocumentRetention> {
+    return this.http.get(`${paths.item(documentId)}/retention`);
+  }
+
+  /** `PUT /documents/{documentId}/retention/keep` — never hide or erase this document for retention; withdraws an announced hiding. Owners only. */
+  keep(documentId: string): Promise<DocumentRetention> {
+    return this.http.put(`${paths.item(documentId)}/retention/keep`);
   }
 
   /** `PUT /documents/{documentId}/cancel` — cancel an open document and return its final state. */

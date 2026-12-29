@@ -153,6 +153,7 @@ export class WebhooksResource {
         delivered: query.delivered,
         from: query.from,
         to: query.to,
+        sort: query.sort,
         ...pageQuery(query.page, query.perPage),
       }),
     );

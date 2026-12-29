@@ -384,9 +384,9 @@ describeLive("Assinafy API — live sandbox", () => {
       .update(`test-event.${timestamp}.${body}`).digest("base64");
     expect(verifyStandardWebhook({ secret: rotated.secret, id: "test-event", timestamp, body, signature: `v1,${signature}` })).toBe(true);
     try {
-      await client.webhooks.deleteEndpointByUrl(account.id, endpoint.url);
+      await client.webhooks.deleteEndpointByUrl(account.id, endpoint.url!);
     } catch (error) {
-      // Sandbox URL deletion returns 404 even for an endpoint just retrieved by ID.
+      // URL deletion can return 404 even for an endpoint just retrieved by ID.
       expect(error).toBeInstanceOf(ApiError);
       expect((error as ApiError).status).toBe(404);
       expect((await client.webhooks.getEndpoint(account.id, endpoint.id)).id).toBe(endpoint.id);

@@ -315,14 +315,14 @@ describe("AssinafyClient resource paths", () => {
     await expect(client.assignments.create("doc", {
       method: "collect", entries: [{ page_id: "page", fields: [] }],
     })).rejects.toThrow("at least one field entry");
-    // `signers` is required for virtual (and an omitted method), `entries` for collect.
+    // Both methods, and an omitted one, are priced per signer.
     await expect(client.assignments.estimateCost("doc", { method: "virtual" })).rejects.toThrow(
       "at least one signer",
     );
     await expect(client.assignments.estimateCost("doc", {})).rejects.toThrow("at least one signer");
     await expect(
-      client.assignments.estimateCost("doc", { method: "collect", signers: [{}] }),
-    ).rejects.toThrow("entries for collect");
+      client.assignments.estimateCost("doc", { method: "collect", entries: [{ page_id: "page", fields: [] }] }),
+    ).rejects.toThrow("at least one signer");
     expect(requests).toHaveLength(0);
   });
 
@@ -336,14 +336,14 @@ describe("AssinafyClient resource paths", () => {
     });
     await client.assignments.estimateCost("doc", {
       method: "collect",
-      entries: [{ page_id: "p1", fields: [] }],
+      signers: [{}],
     });
 
     expect(requests[0]!.body).toEqual({
       method: "virtual",
       signers: [{ id: "s1", verification_method: "Whatsapp" }, { id: "s2" }],
     });
-    expect(requests[1]!.body).toEqual({ method: "collect", entries: [{ page_id: "p1", fields: [] }] });
+    expect(requests[1]!.body).toEqual({ method: "collect", signers: [{}] });
   });
 
   it("rejects non-virtual digital-certificate assignments with a stable code", async () => {
@@ -416,26 +416,26 @@ describe("AssinafyClient resource paths", () => {
     ]);
   });
 
-  it("allowlists collect placements while preserving the estimate's free-form entries", async () => {
+  it("allowlists collect placements for creation and estimates", async () => {
     const { client, requests } = makeClient([{}, {}]);
     const entries = [{
       page_id: "p", private: "not-sent",
       fields: [{
-        signer_id: "s", field_id: "f", private: "not-sent",
+        signer_id: "s", field_id: "f", field_name: "Role", field_required: false, private: "not-sent",
         display_settings: { left: 1, top: 2, width: 3, height: 4, fontSize: 5, backgroundColor: "#ffffff", private: "not-sent" },
       }],
     }];
     await client.assignments.create("d", { method: "collect", signers: [{ id: "s" }], entries });
-    await client.assignments.estimateCost("d", { method: "collect", entries });
-    expect(requests[0]!.body).toEqual({
+    await client.assignments.estimateCost("d", { method: "collect", signers: [{ id: "s" }], entries });
+    const expected = {
       method: "collect", signers: [{ id: "s" }], entries: [{
         page_id: "p", fields: [{
-          signer_id: "s", field_id: "f",
+          signer_id: "s", field_id: "f", field_name: "Role", field_required: false,
           display_settings: { left: 1, top: 2, width: 3, height: 4, fontSize: 5, backgroundColor: "#ffffff" },
         }],
       }],
-    });
-    expect(requests[1]!.body).toEqual({ method: "collect", entries });
+    };
+    expect(requests.map(({ body }) => body)).toEqual([expected, expected]);
   });
 
   it("forwards only declared account, signer, tag and webhook body fields", async () => {
@@ -596,7 +596,7 @@ describe("AssinafyClient resource paths", () => {
         { role_id: "r1", id: "s1", step: 1, email: "signer@example.com", full_name: "Legacy" } as never,
         { role_id: "r2", step: 2, email: "new@example.com", name: "New Signer", whatsapp_phone_number: "+5511999990000" },
       ],
-      editor_fields: { f1: "value", f2: 42 },
+      editor_fields: { f1: "value", f2: 42, f3: true },
       name: "Contract",
     });
 
@@ -608,6 +608,7 @@ describe("AssinafyClient resource paths", () => {
       editor_fields: [
         { field_id: "f1", value: "value" },
         { field_id: "f2", value: "42" },
+        { field_id: "f3", value: true },
       ],
       name: "Contract",
     });
@@ -814,7 +815,9 @@ describe("AssinafyClient resource paths", () => {
     expect(new URL(requests[0]!.url).pathname).toBe("/v1/sign");
     expect(new URL(requests[0]!.url).searchParams.get("has_accepted_terms")).toBe("true");
     expect(new URL(requests[1]!.url).pathname).toBe("/v1/signers/signer%201/documents");
-    expect([...new URL(requests[1]!.url).searchParams.keys()]).toEqual(["signer-access-code"]);
+    expect([...new URL(requests[1]!.url).searchParams]).toEqual([
+      ["signer-access-code", "code"], ["status", "pending_signature"], ["tags", "tag1,tag2"],
+    ]);
     expect(requests[2]!.body).toEqual({ document_ids: ["doc1", "doc2"] });
     expect(requests[3]!.body).toEqual({ document_ids: ["doc1"], decline_reason: "No" });
     expect(new URL(requests[4]!.url).pathname).toBe("/v1/signers/signer%201/documents/doc%201/download/original");
@@ -1068,7 +1071,7 @@ describe("AssinafyClient resource paths", () => {
       expect(new URL(request.url).searchParams.has("signer-access-code")).toBe(false);
     }
     expect(new URL(requests[1]!.url).pathname).toBe("/v1/signers/signer%201/documents");
-    expect([...new URL(requests[1]!.url).searchParams.keys()]).toEqual(["search"]);
+    expect([...new URL(requests[1]!.url).searchParams.keys()]).toEqual(["status", "search"]);
     expect(new URL(requests[2]!.url).pathname).toBe("/v1/signers/signer%201/documents/search");
     expect(new URL(requests[2]!.url).searchParams.get("search")).toBe("nda");
     expect(new URL(requests[2]!.url).searchParams.get("envelope_id")).toBe("env 1");

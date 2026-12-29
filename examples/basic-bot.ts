@@ -6,7 +6,7 @@
  * `onCommand` for slash commands.
  *
  * Run with:
- *   ASSINAFY_API_KEY=... ASSINAFY_BASE_URL=https://sandbox.assinafy.com.br/v1 \
+ *   ASSINAFY_API_KEY=... ASSINAFY_BASE_URL=https://api.assinafy.com.br/v1 \
  *     npx tsx examples/basic-bot.ts <document-id>
  */
 
@@ -35,7 +35,7 @@ async function main(): Promise<void> {
   });
 
   chat.onCommand("status", async (thread, msg) => {
-    const id = msg.text.replace(/^[/!]status\s*/i, "").trim();
+    const id = msg.text.replace(/^\s*[/!]status\s*/i, "").trim();
     if (!id) {
       await thread.post("Usage: `/status <document-id>`");
       return;

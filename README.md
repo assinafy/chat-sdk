@@ -7,7 +7,7 @@
 [![npm version](https://img.shields.io/npm/v/@assinafy/chat-sdk.svg)](https://www.npmjs.com/package/@assinafy/chat-sdk)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-SDK TypeScript manual e sem dependências de runtime para as 164 operações publicadas da API Assinafy v1, OAuth 2.1, fluxos de assinatura, chat, cards e ferramentas de LLM.
+SDK TypeScript manual e sem dependências de runtime para as 175 operações publicadas da API Assinafy v1, OAuth 2.1, fluxos de assinatura, chat, cards e ferramentas de LLM.
 
 - [Referência completa: métodos e payloads](docs/API_REFERENCE.md)
 - [Mapa das operações](docs/API_COVERAGE.md)
@@ -84,6 +84,10 @@ Em `collect`, envie pelo menos um campo em `entries`. Os campos identificam os s
 
 Quando o plano permitir, lembretes automáticos aceitam `daily` ou `weekly` em assignments e envelopes.
 O signatário pode interrompê-los com `signature.stopReminders(accessCode)`.
+
+Em planos pagos, `approvers` exige aprovações antes da primeira etapa: o aprovador usa `signature.approve(accessCode)` ou `decline`. `allow_handoff` permite que o signatário transfira os documentos uma vez (`signature.getWorkflow` e `handoff`), e `hide_signers` oculta os signatários entre si. Quem enviou pode trocar um signatário pendente com `assignments.previewSignerReplacement` e `replaceSigner`. [Regras e payloads](docs/API_REFERENCE.md#approvers-handoff-and-hidden-signers).
+
+Criações aceitam `{ idempotencyKey }` como último argumento: após perder uma resposta, repita com a mesma chave para receber o registro original. [Métodos e regras](docs/API_REFERENCE.md#idempotent-creation).
 
 | Verificação | Notificação | Requisitos principais |
 | --- | --- | --- |
@@ -177,6 +181,8 @@ Use `assignments.schedule` ou `envelopes.schedule` com `send_at`, acompanhe com 
 ## Equipes e dados da conta
 
 Liste as equipes com `teams.list(accountId)`. Para restringir o acesso desde a criação, informe `team_id` em `documents.upload` ou `templates.instantiate`. Use `documents.setTeam`, `envelopes.setTeam` ou `templates.setTeam` para mover itens. Novos documentos herdam a equipe do template. Sem equipe, todo o workspace tem acesso. O titular gerencia membros e permissões em `client.teams`. OAuth usa `teams:read` e `teams:write`. Só o titular, fora do OAuth, pode alterar o acesso de credenciais e consultar ou salvar o cadastro com `accounts.getCustomer` e `accounts.updateCustomer`. [Fluxo e payloads](docs/API_REFERENCE.md#teams-workspace-identity-and-signer-language).
+
+O titular também define por quanto tempo documentos finalizados são mantidos com `accounts.updateDocumentRetention`. Depois do prazo eles são ocultados e, após 30 dias, apagados. `documents.keep` preserva um documento e `accounts.restoreHiddenDocument` recupera um oculto. [Retenção](docs/API_REFERENCE.md#document-retention).
 
 ## Chat, cards e LLM
 

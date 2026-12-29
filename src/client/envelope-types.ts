@@ -6,6 +6,7 @@ import type {
   NotificationMethod,
   SigningUrl,
   SignerCapacity,
+  SigningRequestOptions,
   VerificationMethod,
 } from "./types.js";
 
@@ -31,11 +32,13 @@ export interface EnvelopeDocumentInput {
 }
 
 /** Create or estimate an envelope: 1–20 existing signers and 1–20 ready documents. */
-export interface CreateEnvelopeInput {
+export interface CreateEnvelopeInput extends SigningRequestOptions {
   name: string;
   message?: string | null;
-  /** Refuse the whole creation with 409 when its cost exceeds this ceiling. */
-  max_total_credits?: number;
+  /** Refuse the whole creation with 409 when its cost exceeds this ceiling; null means no ceiling. */
+  max_total_credits?: number | null;
+  /** Let a verified Email or WhatsApp signer pass their remaining documents to another person once. Paid plans only. */
+  allow_handoff?: boolean | null;
   /** Automatic email reminders for the whole envelope; null or omission disables them. */
   reminder?: AutomaticReminder | null;
   signers: EnvelopeSignerInput[];
@@ -44,7 +47,7 @@ export interface CreateEnvelopeInput {
 
 /** Add a document for existing envelope signers; its invitation is sent again. */
 export interface AddEnvelopeDocumentInput extends EnvelopeDocumentInput {
-  max_total_credits?: number;
+  max_total_credits?: number | null;
 }
 
 /** Change the envelope without sending a notification. */

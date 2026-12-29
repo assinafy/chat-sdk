@@ -7,7 +7,7 @@
 [![npm version](https://img.shields.io/npm/v/@assinafy/chat-sdk.svg)](https://www.npmjs.com/package/@assinafy/chat-sdk)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A hand-written TypeScript SDK with zero runtime dependencies for all 164
+A hand-written TypeScript SDK with zero runtime dependencies for all 175
 published Assinafy v1 operations, OAuth 2.1, signing workflows, chat, cards,
 and LLM tools.
 
@@ -101,6 +101,17 @@ Before verification, call `signature.setLanguage(accessCode, "en")` or use
 
 When enabled by the plan, automatic reminders accept `daily` or `weekly` on assignments and envelopes.
 The signer can stop them with `signature.stopReminders(accessCode)`.
+
+On paid plans, `approvers` requires approvals before the first signing step: an
+approver calls `signature.approve(accessCode)` or `decline`. `allow_handoff` lets
+a signer pass the documents on once (`signature.getWorkflow` and `handoff`), and
+`hide_signers` hides signers from each other. The sender can replace a pending
+signer with `assignments.previewSignerReplacement` and `replaceSigner`. See
+[rules and payloads](docs/API_REFERENCE.md#approvers-handoff-and-hidden-signers).
+
+Creations accept `{ idempotencyKey }` as their last argument: after losing a
+response, repeat with the same key to get the original record. See
+[methods and rules](docs/API_REFERENCE.md#idempotent-creation).
 
 | Verification | Notification | Main requirements |
 | --- | --- | --- |
@@ -218,6 +229,12 @@ through `client.teams`. OAuth uses `teams:read` and `teams:write`.
 Only owners outside OAuth can manage member credential access or use
 `accounts.getCustomer` and `accounts.updateCustomer` for workspace identity.
 See [requests and responses](docs/API_REFERENCE.md#teams-workspace-identity-and-signer-language).
+
+Owners can also set how long finished documents are kept with
+`accounts.updateDocumentRetention`. Past that period they are hidden and, 30 days
+later, erased. `documents.keep` exempts a document and
+`accounts.restoreHiddenDocument` brings a hidden one back. See
+[retention](docs/API_REFERENCE.md#document-retention).
 
 ## Webhooks, contracts, envelopes, and embedded signing
 

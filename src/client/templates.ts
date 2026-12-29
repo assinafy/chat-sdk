@@ -6,11 +6,13 @@
  */
 
 import { withQuery, type HttpClient } from "./http.js";
-import { csv, pageQuery } from "./internal.js";
+import { csv, idempotencyHeaders, pageQuery } from "./internal.js";
 import type {
   CostEstimate,
   CreateDocumentFromTemplateInput,
   Document,
+  EstimateTemplateCostInput,
+  IdempotencyOptions,
   Page,
   Template,
   TemplateCostSignerInput,
@@ -26,12 +28,14 @@ const paths = {
     `/accounts/${encodeURIComponent(accountId)}/templates/${encodeURIComponent(templateId)}/documents/estimate-cost`,
 };
 
-/** Query accepted by {@link TemplatesResource.list}: `search`, `status`, `tags`, `sort`, `page`, `per-page`. */
+/** Query accepted by {@link TemplatesResource.list}: `search`, `status`, `tags`, `sort`, `expand`, `page`, `per-page`. */
 export interface ListTemplatesQuery {
   status?: string | string[];
   search?: string;
   tags?: string | string[];
   sort?: string;
+  /** Add `default_document_tags` to each template. */
+  expand?: "default_document_tags";
   page?: number;
   perPage?: number;
 }
@@ -42,7 +46,7 @@ export class TemplatesResource {
 
   /**
    * `GET /accounts/{accountId}/templates` — the account's templates. Query
-   * sent: `search`, `status`, `tags`, `sort`, `page`, `per-page`. Response: `Page<Template>`.
+   * sent: `search`, `status`, `tags`, `sort`, `expand`, `page`, `per-page`. Response: `Page<Template>`.
    */
   async list(accountId: string, query: ListTemplatesQuery = {}): Promise<Page<Template>> {
     return this.http.getPage<Template>(
@@ -51,6 +55,7 @@ export class TemplatesResource {
         status: csv(query.status),
         tags: csv(query.tags),
         sort: query.sort,
+        expand: query.expand,
         ...pageQuery(query.page, query.perPage),
       }),
     );
@@ -59,7 +64,7 @@ export class TemplatesResource {
   /**
    * `GET /accounts/{accountId}/templates/{templateId}` (live, but not in the
    * published OpenAPI document) — one {@link Template}. Unlike {@link list}, the detail response
-   * includes `default_document_tags` and the full page/field/role layout.
+   * always includes `default_document_tags` and the full page/field/role layout.
    */
   get(accountId: string, templateId: string): Promise<Template> {
     return this.http.get<Template>(paths.item(accountId, templateId));
@@ -81,7 +86,8 @@ export class TemplatesResource {
    *
    * Request sent: `{ signers: [{ role_id, id?, email?, name?, whatsapp_phone_number?, verification_method?,
    * notification_methods?, embedded?, step?, sign_as? }], editor_fields?: [{ field_id, value }],
-   * name?, message?, expires_at?, tags?, team_id?, max_total_credits? }`. Bind every Signer role; CopyReceiver
+   * name?, message?, expires_at?, tags?, team_id?, require_signature_image?,
+   * hide_signers?, hide_signer_count?, max_total_credits? }`. Bind every Signer role; CopyReceiver
    * bindings are optional and Editor roles use only `editor_fields`. Send a
    * signer `id` or `email`; `id` wins when both are supplied. Email reuses an
    * account signer or creates one using `name` and `whatsapp_phone_number`. A
@@ -95,9 +101,12 @@ export class TemplatesResource {
     accountId: string,
     templateId: string,
     input: CreateDocumentFromTemplateInput,
-    options: { idempotencyKey?: string } = {},
+    options: IdempotencyOptions = {},
   ): Promise<Document> {
-    const { signers, editor_fields, name, message, expires_at, tags, team_id, max_total_credits } = input;
+    const {
+      signers, editor_fields, name, message, expires_at, tags, team_id, max_total_credits,
+      require_signature_image, hide_signers, hide_signer_count,
+    } = input;
     return this.http.post<Document>(paths.instantiate(accountId, templateId), {
       signers: signers.map(({ role_id, id, email, name, whatsapp_phone_number, verification_method, notification_methods, embedded, step, sign_as }) => ({
         role_id,
@@ -114,34 +123,40 @@ export class TemplatesResource {
       editor_fields:
         editor_fields === undefined || Array.isArray(editor_fields)
           ? editor_fields?.map(({ field_id, value }) => ({ field_id, value }))
-          : Object.entries(editor_fields).map(([field_id, value]) => ({ field_id, value: String(value) })),
+          : Object.entries(editor_fields).map(([field_id, value]) => ({
+              field_id, value: value === true ? value : String(value),
+            })),
       name,
       message,
       expires_at,
       tags,
       team_id,
       max_total_credits,
-    }, {
-      headers: options.idempotencyKey === undefined ? {} : { "Idempotency-Key": options.idempotencyKey },
-    });
+      require_signature_image,
+      hide_signers,
+      hide_signer_count,
+    }, idempotencyHeaders(options));
   }
 
   /**
    * `POST /accounts/{accountId}/templates/{templateId}/documents/estimate-cost`
    * — price a template instantiation without creating the document. Request:
-   * `{ signers: [{ role_id, verification_method?, notification_methods?, sign_as? }] }`
-   * (an array is wrapped). Response: {@link CostEstimate}.
+   * `{ signers: [{ role_id, verification_method?, notification_methods?, sign_as?, step?,
+   * embedded? }], hide_signers?, hide_signer_count? }` (an array is wrapped). Other creation
+   * settings do not affect the price or its checks and are not sent. Response: {@link CostEstimate}.
    */
   async estimateCost(
     accountId: string,
     templateId: string,
-    input: { signers: TemplateCostSignerInput[] } | TemplateCostSignerInput[],
+    input: EstimateTemplateCostInput | TemplateCostSignerInput[],
   ): Promise<CostEstimate> {
-    const signers = Array.isArray(input) ? input : input.signers;
+    const { signers, hide_signers, hide_signer_count } = Array.isArray(input) ? { signers: input } : input;
     return this.http.post<CostEstimate>(paths.estimate(accountId, templateId), {
-      signers: signers.map(({ role_id, verification_method, notification_methods, sign_as }) => ({
-        role_id, verification_method, notification_methods, sign_as,
+      signers: signers.map(({ role_id, verification_method, notification_methods, sign_as, step, embedded }) => ({
+        role_id, verification_method, notification_methods, sign_as, step, embedded,
       })),
+      hide_signers,
+      hide_signer_count,
     });
   }
 }

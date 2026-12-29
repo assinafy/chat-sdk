@@ -782,10 +782,10 @@ function toSearchParams(params: AuthorizationCallbackParams): URLSearchParams {
   if (params instanceof URLSearchParams) return params;
   if (params instanceof URL) return params.searchParams;
   if (typeof params === "string") {
-    // A full callback URL, or the bare `code=…&state=…` query behind it.
+    // A callback URL, a request path such as Node's `req.url`, or the bare query.
     return /^https?:\/\//i.test(params)
       ? new URL(params).searchParams
-      : new URLSearchParams(params.replace(/^\?/, ""));
+      : new URLSearchParams(params.replace(/^(?:\/[^?]*|[^?=]*)\?/, ""));
   }
   if (typeof params !== "object" || params === null) {
     throw new ConfigurationError("callback parameters must be a URL, query string, or object");
