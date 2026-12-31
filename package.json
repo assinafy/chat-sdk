@@ -1,6 +1,6 @@
 {
   "name": "@assinafy/chat-sdk",
-  "version": "2.14.0",
+  "version": "2.14.1",
   "description": "Chat SDK for Assinafy — build chat bots and conversational integrations on top of the Assinafy document-signing API.",
   "homepage": "https://www.assinafy.com.br",
   "license": "MIT",
@@ -17,10 +17,6 @@
   "packageManager": "npm@11.20.0",
   "publishConfig": {
     "access": "public"
-  },
-  "overrides": {
-    "esbuild": "0.28.2",
-    "minimatch": "11.0.10"
   },
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",

@@ -57,7 +57,7 @@ export interface Card {
 export interface TextBlock {
   type: "text";
   content: string;
-  /** Hint to the renderer that the text contains markdown. */
+  /** `false` marks plain text, which `renderMarkdown` escapes. */
   markdown?: boolean;
 }
 

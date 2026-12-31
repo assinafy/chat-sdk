@@ -21,6 +21,37 @@ describe("HttpClient", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it("refuses dot segments, which fetch would resolve to another route", async () => {
+    const fetchImpl = vi.fn().mockImplementation(async () => mkResponse({ status: 200, message: "", data: null }));
+    const http = new HttpClient({ baseUrl: "https://api/v1", auth: { kind: "none" }, fetch: fetchImpl });
+    for (const path of ["/accounts/a/signers/..", "/accounts/a/documents/../tags/t", "/documents/.", "/documents/..?x=1", "https://api/v1/.."]) {
+      await expect(http.delete(path)).rejects.toBeInstanceOf(ConfigurationError);
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
+    for (const path of ["/.well-known/x", "/documents/a..b", "/documents/x?url=https://example.test/../y"]) await http.get(path);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it("calls the default fetch without a receiver, as browsers require", async () => {
+    const receivers: unknown[] = [];
+    vi.stubGlobal("fetch", async function (this: unknown) {
+      receivers.push(this);
+      return mkResponse({ status: 200, message: "", data: null });
+    });
+    try {
+      await new HttpClient({ baseUrl: "https://api", auth: { kind: "none" } }).get("/x");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(receivers).toEqual([undefined]);
+  });
+
+  it("returns a flat body with a numeric status unchanged", async () => {
+    const body = { status: 1, id: "flat" };
+    const http = new HttpClient({ baseUrl: "https://api", auth: { kind: "none" }, fetch: vi.fn().mockResolvedValue(mkResponse(body)) });
+    await expect(http.get("/x")).resolves.toEqual(body);
+  });
+
   it("unwraps the envelope on GET", async () => {
     const fetchImpl = vi.fn().mockResolvedValue(mkResponse({ status: 200, message: "", data: { id: "x" } }));
     const http = new HttpClient({ baseUrl: "https://api", auth: { kind: "apiKey", apiKey: "k" }, fetch: fetchImpl });

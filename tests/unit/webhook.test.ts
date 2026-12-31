@@ -169,3 +169,18 @@ describe("verifyStandardWebhook", () => {
     })).toBe(true);
   });
 });
+
+describe("Standard Webhooks version and clock checks", () => {
+  const secret = `whsec_${Buffer.from("standard-webhook-key").toString("base64")}`;
+  const delivery = (offset: number, version = "v1") => {
+    const timestamp = Math.floor(Date.now() / 1000) + offset;
+    const digest = createHmac("sha256", "standard-webhook-key").update(`msg.${timestamp}.{}`).digest("base64");
+    return { secret, id: "msg", timestamp, body: "{}", signature: `${version},${digest}` };
+  };
+
+  it("accepts only v1 signatures inside the window in both directions", () => {
+    expect(verifyStandardWebhook(delivery(0))).toBe(true);
+    expect(() => verifyStandardWebhook(delivery(0, "v2"))).toThrow(WebhookSignatureError);
+    expect(() => verifyStandardWebhook(delivery(3600))).toThrow(/tolerance/);
+  });
+});

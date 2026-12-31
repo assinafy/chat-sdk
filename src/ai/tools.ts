@@ -82,7 +82,7 @@ export function createChatTools(
     : { type: "string", description: "Account id." };
   const accountIdRequired = !defaultAccountId;
   const accountIdOrDefault = (input?: string): string => {
-    const value = input ?? defaultAccountId;
+    const value = input || defaultAccountId;
     if (!value) throw new ConfigurationError("accountId is required (no default configured)");
     return value;
   };
@@ -198,7 +198,7 @@ export function createChatTools(
             description: "Tag id(s) to filter by.",
             anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }],
           },
-          sort: { type: "string", enum: ["name", "updated_at"] },
+          sort: { type: "string", enum: ["name", "-name", "updated_at", "-updated_at"] },
           ...PAGINATION_SCHEMA,
         },
         required: accountIdRequired ? ["accountId"] : [],
@@ -352,14 +352,14 @@ export function createChatTools(
           reminder: { anyOf: [{ type: "string", enum: ["daily", "weekly"] }, { type: "null" }] },
           ...REVIEW_PROPERTIES,
           ...SIGNING_REQUEST_PROPERTIES,
-          max_total_credits: { type: "number", minimum: 0, description: "Maximum credits to charge; use the total from the last estimate." },
+          max_total_credits: { type: ["number", "null"], minimum: 0, description: "Maximum credits to charge; use the total from the last estimate." },
         },
-        required: ["documentId", "method"],
+        required: ["documentId"],
         anyOf: [
           { required: ["signers"] },
           { required: ["signer_ids"] },
           { required: ["signerIds"] },
-          { properties: { method: { enum: ["collect"] } }, required: ["entries"] },
+          { properties: { method: { enum: ["collect"] } }, required: ["method", "entries"] },
         ],
       },
       execute: async (args: CreateAssignmentInput & { documentId: string }) =>
@@ -461,13 +461,13 @@ export function createChatTools(
         properties: {
           accountId: accountIdSchema,
           templateId: { type: "string" },
-          name: { type: "string" },
-          message: { type: "string" },
+          name: { type: ["string", "null"] },
+          message: { type: ["string", "null"] },
           signers: { type: "array", minItems: 1, items: TEMPLATE_SIGNER_SCHEMA },
           tags: { type: "array", items: { type: "string" } },
           team_id: { type: ["string", "null"] },
           ...SIGNING_REQUEST_PROPERTIES,
-          max_total_credits: { type: "number", minimum: 0, description: "Maximum credits to charge; creation is refused if its cost exceeds this." },
+          max_total_credits: { type: ["number", "null"], minimum: 0, description: "Maximum credits to charge; creation is refused if its cost exceeds this." },
           editor_fields: {
             type: "array",
             items: {
@@ -483,12 +483,12 @@ export function createChatTools(
       execute: async (args: SigningRequestOptions & {
         accountId?: string;
         templateId: string;
-        name?: string;
-        message?: string;
+        name?: string | null;
+        message?: string | null;
         signers: TemplateSignerInput[];
         tags?: string[];
         team_id?: string | null;
-        max_total_credits?: number;
+        max_total_credits?: number | null;
         expires_at?: string | number | null;
         editor_fields?: TemplateEditorFieldInput[];
       }) =>

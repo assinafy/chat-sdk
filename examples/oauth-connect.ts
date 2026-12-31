@@ -7,8 +7,8 @@
  * your own workspace, use an API key and ignore this example.
  *
  * It runs on `node:http` alone — no web framework — so the shape of the flow
- * stays visible. A real application replaces the in-memory `pending` map with
- * the user's session and stores the tokens per connection.
+ * stays visible. Attempts and tokens belong to one browser session, held in
+ * memory; a real application keeps them in durable, encrypted storage.
  *
  * The redirect URI must be registered on the application, must be `https://`,
  * and must match character for character. `http://localhost` is not accepted,
@@ -18,8 +18,10 @@
  *   ASSINAFY_REDIRECT_URI=https://your-tunnel.example/oauth/callback \
  *     npx tsx examples/oauth-connect.ts
  *
- * Then open http://localhost:8787/ and follow the link.
+ * Then open the tunnel's own URL and follow the link: the session cookie has to
+ * reach the callback, so the flow must start on the redirect URI's origin.
  */
+import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import {
   AssinafyClient,
@@ -51,10 +53,29 @@ const clientSecret = process.env.ASSINAFY_CLIENT_SECRET;
 const client = new AssinafyClient({ baseUrl: process.env.ASSINAFY_BASE_URL });
 
 /**
- * One entry per connection attempt, keyed by `state`. A real application keeps
- * this in the user's session — never in a shared process-wide map.
+ * What one browser may see: its connection attempts, keyed by `state`, and its
+ * live connection. Without this binding a visitor could read someone else's
+ * documents, or complete an attempt that another person started.
  */
-const pending = new Map<string, OAuthAuthorizationRequest>();
+interface Session {
+  pending: Map<string, OAuthAuthorizationRequest>;
+  connection?: Connection;
+}
+
+const sessions = new Map<string, Session>();
+
+/** Find the browser's session, or open one with an unguessable id. */
+function sessionFor(request: IncomingMessage, response: ServerResponse): Session {
+  const id = /(?:^|;\s*)sid=([^;]+)/.exec(request.headers.cookie ?? "")?.[1];
+  const existing = id && sessions.get(id);
+  if (existing) return existing;
+  const session: Session = { pending: new Map() };
+  const sid = randomUUID();
+  // ponytail: sessions live until restart; expire them once this is a real service.
+  sessions.set(sid, session);
+  response.setHeader("set-cookie", `sid=${sid}; Path=/; HttpOnly; Secure; SameSite=Lax`);
+  return session;
+}
 
 /**
  * The live connection. A real application stores one row per connected
@@ -64,15 +85,13 @@ const pending = new Map<string, OAuthAuthorizationRequest>();
  * after its token may have reached the server, which may already have retired
  * it, and `"disconnecting"` from the moment a disconnect starts.
  */
-let connection:
-  | {
-      tokens: OAuthTokenResponse;
-      accountId?: string;
-      blocked?: "unusable" | "disconnecting";
-      /** Concurrent refreshes share one request; replicas need a shared-storage lock. */
-      refreshing?: Promise<OAuthTokenResponse>;
-    }
-  | undefined;
+interface Connection {
+  tokens: OAuthTokenResponse;
+  accountId?: string;
+  blocked?: "unusable" | "disconnecting";
+  /** Concurrent refreshes share one request; replicas need a shared-storage lock. */
+  refreshing?: Promise<OAuthTokenResponse>;
+}
 
 function send(response: ServerResponse, status: number, body: string): void {
   response.writeHead(status, {
@@ -84,7 +103,7 @@ function send(response: ServerResponse, status: number, body: string): void {
 }
 
 /** Step 1 — mint PKCE + state and send the browser to the consent screen. */
-async function start(response: ServerResponse): Promise<void> {
+async function start({ pending }: Session, response: ServerResponse): Promise<void> {
   const request = await client.oauth.createAuthorizationUrl({
     clientId,
     redirectUri,
@@ -98,15 +117,15 @@ async function start(response: ServerResponse): Promise<void> {
 }
 
 /** Steps 3-5 — validate the callback, exchange the code, find the workspace. */
-async function callback(url: URL, response: ServerResponse): Promise<void> {
+async function callback(session: Session, url: URL, response: ServerResponse): Promise<void> {
   // Look the attempt up by the state the browser came back with, then let the
   // SDK check it: an unknown state is already a failed check.
-  const expected = pending.get(url.searchParams.get("state") ?? "");
+  const expected = session.pending.get(url.searchParams.get("state") ?? "");
   if (!expected) {
     send(response, 400, "<p>Unknown or expired connection attempt. Start again.</p>");
     return;
   }
-  pending.delete(expected.state);
+  session.pending.delete(expected.state);
 
   // Verifies `state` and `iss`, and turns a declined consent into an
   // OAuthError, before the code is touched.
@@ -124,7 +143,7 @@ async function callback(url: URL, response: ServerResponse): Promise<void> {
   // alongside the tokens — every other workspace answers 403.
   const connected = new AssinafyClient({ baseUrl: client.http.baseUrl, accessToken: tokens.access_token });
   const [account] = await connected.accounts.list();
-  connection = { tokens, accountId: account?.id };
+  session.connection = { tokens, accountId: account?.id };
 
   send(
     response,
@@ -140,7 +159,7 @@ async function callback(url: URL, response: ServerResponse): Promise<void> {
 }
 
 /** Use the connection. Every call is scoped to the one workspace it covers. */
-async function listDocuments(response: ServerResponse): Promise<void> {
+async function listDocuments({ connection }: Session, response: ServerResponse): Promise<void> {
   if (!connection?.accountId) {
     send(response, 400, "<p>Not connected.</p>");
     return;
@@ -169,8 +188,8 @@ function failedBeforeSending(error: unknown): boolean {
  * refresh runs at a time per connection, and a failure that may have reached
  * the server leaves the connection unusable — the user reconnects.
  */
-async function refresh(response: ServerResponse): Promise<void> {
-  const current = connection;
+async function refresh(session: Session, response: ServerResponse): Promise<void> {
+  const current = session.connection;
   if (current?.blocked) {
     send(response, 409, `<p>This connection can no longer be refreshed. <a href="/connect">Connect again</a></p>`);
     return;
@@ -210,8 +229,8 @@ async function refresh(response: ServerResponse): Promise<void> {
  * token revoked is the latest one saved — never a retired copy. A failed
  * revocation keeps the connection blocked, so the disconnect can be retried.
  */
-async function disconnect(response: ServerResponse): Promise<void> {
-  const current = connection;
+async function disconnect(session: Session, response: ServerResponse): Promise<void> {
+  const current = session.connection;
   if (current) current.blocked = "disconnecting";
   await current?.refreshing?.catch(() => undefined);
   const refreshToken = current?.tokens.refresh_token;
@@ -220,7 +239,7 @@ async function disconnect(response: ServerResponse): Promise<void> {
     const tokenTypeHint = refreshToken ? "refresh_token" : "access_token";
     await client.oauth.revokeToken({ token, tokenTypeHint, clientId, clientSecret });
   }
-  if (connection === current) connection = undefined;
+  if (session.connection === current) session.connection = undefined;
   send(response, 200, "<p>Disconnected.</p>");
 }
 
@@ -234,19 +253,20 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       request.headers.origin !== `http://localhost:${PORT}`) {
     return send(response, 403, "<p>Invalid request origin.</p>");
   }
+  const session = sessionFor(request, response);
   switch (url.pathname) {
     case "/":
       return send(response, 200, `<p><a href="/connect">Connect Assinafy</a></p>`);
     case "/connect":
-      return start(response);
+      return start(session, response);
     case new URL(redirectUri).pathname:
-      return callback(url, response);
+      return callback(session, url, response);
     case "/documents":
-      return listDocuments(response);
+      return listDocuments(session, response);
     case "/refresh":
-      return refresh(response);
+      return refresh(session, response);
     case "/disconnect":
-      return disconnect(response);
+      return disconnect(session, response);
     default:
       return send(response, 404, "<p>Not found.</p>");
   }
@@ -273,5 +293,5 @@ createServer((request, response) => {
     }
   });
 }).listen(PORT, "127.0.0.1", () => {
-  console.log(`Listening on http://localhost:${PORT} — redirect URI ${redirectUri}`);
+  console.log(`Listening on port ${PORT}. Open ${new URL(redirectUri).origin}/`);
 });

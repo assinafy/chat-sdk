@@ -277,6 +277,27 @@ describe("createChatTools", () => {
     expect(client.templates.instantiate).toHaveBeenCalledWith("acct", "t", expect.objectContaining({ team_id: "team" }));
   });
 
+  it("accepts the defaults, nulls and descending sorts the API accepts", async () => {
+    const client = fakeClient();
+    const tools = createChatTools(client);
+    await runTool(tools, "create_assignment", { documentId: "d", signers: [{ id: "s" }] });
+    expect(client.assignments.create).toHaveBeenCalledOnce();
+    await expect(runTool(tools, "create_assignment", { documentId: "d", entries: [] }))
+      .rejects.toBeInstanceOf(ConfigurationError);
+    await runTool(tools, "instantiate_template", {
+      templateId: "t", name: null, message: null, max_total_credits: null, signers: [{ role_id: "r", id: "s" }],
+    });
+    expect(client.templates.instantiate).toHaveBeenCalledWith("acct", "t", expect.objectContaining({ name: null, max_total_credits: null }));
+    await runTool(tools, "list_documents", { sort: "-updated_at" });
+    expect(client.documents.list).toHaveBeenCalledWith("acct", expect.objectContaining({ sort: "-updated_at" }));
+  });
+
+  it("uses the configured workspace when the model sends an empty accountId", async () => {
+    const client = fakeClient();
+    await runTool(createChatTools(client), "list_documents", { accountId: "" });
+    expect(client.documents.list).toHaveBeenCalledWith("acct", expect.anything());
+  });
+
   it("protects AI document deletion from cancelling assigned documents", async () => {
     const client = fakeClient();
     await runTool(createChatTools(client), "delete_document", { documentId: "d1" });
@@ -294,7 +315,7 @@ describe("createChatTools", () => {
         await expect(runTool(tools, name, { ...args, max_total_credits })).rejects.toBeInstanceOf(ConfigurationError);
       }
       const tool = tools.find((candidate) => candidate.name === name)!;
-      expect(tool.input_schema.properties).toMatchObject({ max_total_credits: { type: "number", minimum: 0 } });
+      expect(tool.input_schema.properties).toMatchObject({ max_total_credits: { type: ["number", "null"], minimum: 0 } });
     }
     expect(client.assignments.create).toHaveBeenCalledExactlyOnceWith("d1", expect.objectContaining({ max_total_credits: 0 }));
     expect(client.templates.instantiate).toHaveBeenCalledExactlyOnceWith("acct", "t1", expect.objectContaining({ max_total_credits: 0 }));

@@ -124,16 +124,23 @@ try {
   assert.equal((await fetch(baseUrl + "/oauth/callback?state=unknown")).status, 400);
   assert.equal((await fetch(baseUrl + "/documents", { method: "POST" })).status, 405);
 
+  const landing = await fetch(baseUrl + "/");
+  const setCookie = landing.headers.get("set-cookie");
+  assert.match(setCookie, /; HttpOnly; Secure; SameSite=Lax$/);
+  const cookie = setCookie.split(";")[0];
+
   async function connect(id) {
-    const redirect = await fetch(baseUrl + "/connect", { redirect: "manual" });
+    const redirect = await fetch(baseUrl + "/connect", { redirect: "manual", headers: { cookie } });
     assert.equal(redirect.status, 302);
     const state = new URL(redirect.headers.get("location")).searchParams.get("state");
     const query = new URLSearchParams({ code: id, state, iss: issuer });
-    const response = await fetch(`${baseUrl}/oauth/callback?${query}`);
+    // Another browser cannot complete this attempt.
+    assert.equal((await fetch(`${baseUrl}/oauth/callback?${query}`)).status, 400);
+    const response = await fetch(`${baseUrl}/oauth/callback?${query}`, { headers: { cookie } });
     assert.equal(response.status, 200);
     await response.text();
   }
-  const post = (path) => fetch(baseUrl + path, { method: "POST", headers: { origin } });
+  const post = (path) => fetch(baseUrl + path, { method: "POST", headers: { origin, cookie } });
 
   await connect("a");
   const oldRefresh = post("/refresh");
@@ -145,7 +152,8 @@ try {
   assert.equal((await post("/refresh")).status, 200);
   json(heldRefresh, tokens("a-next"));
   assert.equal((await oldRefresh).status, 200);
-  assert.equal((await fetch(baseUrl + "/documents")).status, 200);
+  assert.equal((await fetch(baseUrl + "/documents", { headers: { cookie } })).status, 200);
+  assert.equal((await fetch(baseUrl + "/documents")).status, 400);
   assert.deepEqual(refreshed, ["refresh-a", "refresh-b"]);
   assert.deepEqual(documentReads, ["Bearer access-b-next"]);
 
@@ -157,7 +165,8 @@ try {
   await connect("c");
   heldRevoke.writeHead(200).end();
   assert.equal((await oldDisconnect).status, 200);
-  assert.equal((await fetch(baseUrl + "/documents")).status, 200);
+  assert.equal((await fetch(baseUrl + "/documents", { headers: { cookie } })).status, 200);
+  assert.equal((await fetch(baseUrl + "/documents")).status, 400);
   assert.deepEqual(documentReads, ["Bearer access-b-next", "Bearer access-c"]);
   assert.deepEqual(revoked, ["refresh-b-next"]);
   assert.equal((await post("/disconnect")).status, 200);

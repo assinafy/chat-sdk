@@ -58,7 +58,7 @@ describe("Assinafy production OpenAPI contract", () => {
 });
 
 /**
- * OAuth is served by production only — the sandbox host answers `404` for
+ * OAuth is served by the production host only; other hosts answer `404` for
  * `/v1/oauth/*` and `403` for the protected-resource document. These checks
  * therefore run against production, which is safe: every one of them is
  * unauthenticated and read-only, and the token probe uses a client id that

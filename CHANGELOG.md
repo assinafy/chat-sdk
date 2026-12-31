@@ -5,6 +5,29 @@ All notable changes to `@assinafy/chat-sdk` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.14.1] - 2026-12-31
+
+### Fixed
+
+- An ID of `.` or `..` rejects with `ConfigurationError` instead of sending the
+  request to another route.
+- The default `fetch` works in browsers, which reject it when it is called as a
+  method of another object.
+- AI tools: `create_assignment` accepts a missing `method` (`virtual`) and a null
+  `max_total_credits`; `instantiate_template` accepts null `name`, `message` and
+  `max_total_credits`; `list_documents` accepts descending sorts; an empty
+  `accountId` uses the configured workspace.
+- `renderMarkdown` escapes `Text` marked with `markdown: false`.
+- `auth.changePassword` types the `access_token` that replaces a login token.
+- The OAuth example keeps connection attempts and tokens per browser session.
+
+### Changed
+
+- The API reference documents the replacement login token, workspace deletion
+  blockers, `FreeWorkspaceLimit` and `certificated_at` in document verification.
+- Development dependencies resolve to patched `minimatch` and
+  `brace-expansion` releases.
+
 ## [2.14.0] - 2026-12-29
 
 ### Added
@@ -187,10 +210,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Staging assignment and envelope scheduling, pending-send cancellation and
+- Assignment and envelope scheduling, pending-send cancellation and
   immediate dispatch, with shared workspace pagination.
-- Staging document watchers, signer capacities and notification delivery history.
-- Staging envelope reminder cost estimates and assignment `sign_as` inputs,
+- Document watchers, signer capacities and notification delivery history.
+- Envelope reminder cost estimates and assignment `sign_as` inputs,
   including the assignment AI tools.
 
 ### Fixed

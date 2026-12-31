@@ -68,7 +68,8 @@ function renderElementText(el: CardElement): string {
 
 /**
  * Render a card to GitHub-flavored markdown. Titles, headings and `Text` are
- * emitted as written, so they may hold markdown; document and signer names,
+ * emitted as written, so they may hold markdown (`Text` with `markdown: false`
+ * is escaped); document and signer names,
  * fields, options and table cells are escaped as data.
  */
 export function renderMarkdown(card: Card): string {
@@ -87,7 +88,7 @@ function renderElementMarkdown(el: CardElement): string {
     case "heading":
       return `${"#".repeat(el.level)} ${el.content}`;
     case "text":
-      return el.content;
+      return el.markdown === false ? escapeMarkdown(el.content) : el.content;
     case "divider":
       return "\n---\n";
     case "section":
@@ -130,7 +131,8 @@ function renderElementMarkdown(el: CardElement): string {
 }
 
 /**
- * Escape data so a name cannot add links, images or HTML, or break a table.
+ * Escape data so a name cannot add Markdown link, image or HTML syntax, or break
+ * a table. A bare URL stays readable, so a renderer may still autolink it.
  * Newlines become `<br>` (the only line-break GFM honors inside a cell).
  */
 function escapeMarkdown(value: string): string {

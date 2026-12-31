@@ -93,10 +93,14 @@ export class AuthResource {
     await this.deleteApiKey();
   }
 
-  /** Change the current user's password. */
-  async changePassword(input: ChangePasswordInput): Promise<EmailResult> {
+  /**
+   * Change the current user's password. Every login session ends. When this
+   * client uses a login token, that token stops working and the response's
+   * `access_token` replaces it; API keys and OAuth connections keep working.
+   */
+  async changePassword(input: ChangePasswordInput): Promise<EmailResult & { access_token?: string }> {
     const { email, password, new_password } = input;
-    return this.http.put<EmailResult>("/authentication/change-password", { email, password, new_password });
+    return this.http.put("/authentication/change-password", { email, password, new_password });
   }
 
   /** Trigger a password-reset email. */

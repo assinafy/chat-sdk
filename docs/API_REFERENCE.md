@@ -173,6 +173,7 @@ Branch on `body.code`, never on `message`, which is translated and may change:
 | 400 | `InsufficientDocuments`, `InsufficientCredits` | Buy documents or credits; do not retry |
 | 400 | `InvalidEmail` | Ask for another address |
 | 403 | `PlanRestricted`, `FreePlanSignerLimit` | Upgrade the plan or use fewer signers; do not retry |
+| 403 | `FreeWorkspaceLimit` | The owner has no free workspace left to create; do not retry |
 | 403 | `InsufficientScope` | Ask for consent again with the scope named in `wwwAuthenticate` |
 | 403 | `InactiveWorkspaceMember`, `UserInactive` | The member or user was deactivated |
 | 409 | `DocumentNotReady` | Still being prepared, reviewed or certificated: read its status |
@@ -248,7 +249,7 @@ created by `AssinafyClient`.
 | <a id="auth-list-api-keys"></a>`auth.listApiKeys()` | SDK convenience over `GET /users/api-keys` | account | path/query only | [`ApiKeyRecord[]`](#api-key-response) |
 | <a id="auth-delete-api-key"></a>`auth.deleteApiKey()` | `DELETE /users/api-keys` | account | path/query only | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
 | <a id="auth-revoke-api-keys"></a>`auth.revokeApiKeys()` | deprecated alias of `deleteApiKey()` | account | path/query only | [`void`](#unwrapped-json-pagination-raw-responses-and-void) |
-| <a id="auth-change-password"></a>`auth.changePassword(input)` | `PUT /authentication/change-password` | account | [`ChangePasswordInput`](#change-password-request) | [`EmailResult`](#email-result-response) |
+| <a id="auth-change-password"></a>`auth.changePassword(input)` | `PUT /authentication/change-password` | account | [`ChangePasswordInput`](#change-password-request) | [`EmailResult & { access_token? }`](#email-result-response) |
 | <a id="auth-request-password-reset"></a>`auth.requestPasswordReset(input)` | `PUT /authentication/request-password-reset` | public | [`RequestPasswordResetInput`](#password-reset-requests) | [`EmailResult`](#email-result-response) |
 | <a id="auth-reset-password"></a>`auth.resetPassword(input)` | `PUT /authentication/reset-password` | public | [`ResetPasswordInput`](#password-reset-requests) | [`EmailResult`](#email-result-response) |
 | <a id="auth-list-mfa-methods"></a>`auth.listMfaMethods()` | `GET /users/self/mfa` | account | path/query only | [`MfaMethods`](#mfa-methods-response) |
@@ -544,6 +545,26 @@ API keys and third-party OAuth grants retain their access.
 ```
 
 The body is omitted when `options.force` is `undefined`.
+
+When the workspace cannot be deleted yet, the call throws `ApiError` with status
+`400`, and `error.body.restrictions` lists each blocker:
+
+```json
+{
+  "status": 400,
+  "message": "Cannot delete while restrictions are active.",
+  "restrictions": [
+    {
+      "code": "ActivePaidSubscription",
+      "message": "Account has an active paid subscription.",
+      "account_ids": ["acc_01J00000000000000000000000"]
+    }
+  ]
+}
+```
+
+`PendingDocuments` can accompany `ActivePaidSubscription`. Resolve each blocker,
+or pass `force: true` to cancel the subscription and the pending documents.
 
 #### Account response
 
@@ -934,6 +955,21 @@ unwrapped response:
   "email": "owner@example.test"
 }
 ```
+
+`changePassword` ends every login session of the user. When the request was made
+with a login token, that token stops working and the response also carries its
+replacement; create a new client with it. API keys and OAuth connections keep
+working:
+
+```json
+{
+  "email": "owner@example.test",
+  "access_token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9"
+}
+```
+
+`email` must be the authenticated user's own address: another one answers `403`,
+and a wrong current password answers `401`.
 
 #### Authenticated user response
 
@@ -1752,6 +1788,7 @@ object.
   "signer_count": 2,
   "completed_count": 2,
   "completed_at": "2026-08-20T16:00:00Z",
+  "certificated_at": "2026-08-20T16:01:00Z",
   "erased_at": null,
   "verified_at": "2026-08-20T16:05:00Z",
   "is_valid": true,
@@ -3811,7 +3848,7 @@ are canonical; lowercase names are exact aliases. `CardText` aliases `Text`.
 | Builder | Input | Returned discriminator | Lowercase alias |
 | --- | --- | --- | --- |
 | `Card(input)` | `title?`, `subtitle?`, `children`, `accentColor?` | `type: "card"` | `card` |
-| `Text(content, { markdown? }?)` | text and optional markdown hint | `type: "text"` | `text` |
+| `Text(content, { markdown? }?)` | text; `markdown: false` makes `renderMarkdown` escape it | `type: "text"` | `text` |
 | `Heading(level, content)` | level `1 \| 2 \| 3`, text | `type: "heading"` | `heading` |
 | `Divider()` | none | `type: "divider"` | `divider` |
 | `Section(input)` | `label?`, `children` | `type: "section"` | `section` |

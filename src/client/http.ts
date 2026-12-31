@@ -75,7 +75,7 @@ export interface ResponseWithMeta<T> {
  * User-Agent never drifts from the published version.
  */
 declare const __SDK_VERSION__: string | undefined;
-const VERSION = typeof __SDK_VERSION__ !== "undefined" ? __SDK_VERSION__ : "2.14.0";
+const VERSION = typeof __SDK_VERSION__ !== "undefined" ? __SDK_VERSION__ : "2.14.1";
 const DEFAULT_USER_AGENT = `@assinafy/chat-sdk/${VERSION}`;
 const RETRYABLE_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
 const RETRYABLE_METHOD = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -239,6 +239,10 @@ export class HttpClient {
   }
 
   private buildUrl(path: string): string {
+    // `encodeURIComponent` keeps "..", and `fetch` would resolve it to another route.
+    if (/(?:^|\/)\.{1,2}(?:\/|$)/.test(path.split(/[?#]/, 1)[0]!)) {
+      throw new ConfigurationError('HttpClient refuses a path with a "." or ".." segment');
+    }
     if (path.startsWith("http://") || path.startsWith("https://")) {
       const url = new URL(path);
       if (url.origin !== this.origin) {
@@ -385,12 +389,14 @@ export class HttpClient {
     const headers = this.buildHeaders(init);
     const method = (init.method ?? "GET").toUpperCase();
     const safePath = redactPath(path);
+    // Browsers reject `fetch` when it is called as a method of another object.
+    const { fetchImpl } = this;
     let attempt = 0;
 
     while (true) {
       let response: Response;
       try {
-        response = await this.fetchImpl(url, { ...init, method, headers, redirect: "manual" });
+        response = await fetchImpl(url, { ...init, method, headers, redirect: "manual" });
       } catch (err) {
         if (!RETRYABLE_METHOD.has(method)) throw err;
         if (attempt < this.maxRetries && isLikelyTransient(err)) {

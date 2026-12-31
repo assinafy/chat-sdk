@@ -1,7 +1,7 @@
 /**
- * Live integration tests against https://sandbox.assinafy.com.br/v1.
+ * Live integration tests.
  *
- * These tests exercise every client resource against the real sandbox API.
+ * These tests exercise every client resource against the real API.
  * They skip themselves automatically when ASSINAFY_API_KEY /
  * ASSINAFY_ACCOUNT_ID are not present, so `npm test` works in CI without
  * credentials.
@@ -554,7 +554,7 @@ describeLive("Assinafy API — live sandbox", () => {
       } catch (error) {
         expect(error).toBeInstanceOf(ApiError);
         if (verification_method === "IdDocumentFaceMatchBasic") {
-          // The sandbox has not deployed biometric verification yet.
+          // Biometric verification may be unavailable on this host.
           expect((error as ApiError).status).toBe(400);
           expect((error as ApiError).message).toBe("Método de verificação inválido.");
         } else {

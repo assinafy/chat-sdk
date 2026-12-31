@@ -1,5 +1,5 @@
 /**
- * Test setup. Loads `.env` (if present) so live sandbox tests pick up the
+ * Test setup. Loads `.env` (if present) so live tests pick up the
  * Assinafy credentials, and exposes a few helpers used across suites.
  */
 import "dotenv/config";

@@ -53,6 +53,22 @@ describe("Chat", () => {
     expect(args).toEqual(["/status doc-1", "/status doc-1\nplease"]);
   });
 
+  it("gives slash commands priority over matching regexes", async () => {
+    const hits: string[] = [];
+    chat.onNewMessage(/status/, async () => { hits.push("regex"); });
+    chat.onCommand("status", async () => { hits.push("command"); });
+    await adapter.receive({ text: "/status" });
+    expect(hits).toEqual(["command"]);
+  });
+
+  it("does not dispatch messages when an adapter failed to start", async () => {
+    const failing = createMemoryAdapter();
+    failing.initialize = async () => { throw new Error("start failed"); };
+    const broken = new Chat({ userName: "Test Bot", adapters: { memory: failing }, state: new MemoryStateAdapter() });
+    await expect(broken.processMessage(failing, { id: "m", threadId: "t", text: "hi", author: { id: "u" } } as never))
+      .rejects.toThrow("start failed");
+  });
+
   it("matches arbitrary regexes via onNewMessage", async () => {
     const hits: string[] = [];
     chat.onNewMessage(/hello\s+(\w+)/i, async (_, msg) => {

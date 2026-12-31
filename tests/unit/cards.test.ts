@@ -85,6 +85,13 @@ describe("renderers", () => {
     expect(out).toContain("[ ] Bob <b@x>");
   });
 
+  it("escapes text marked as plain in Markdown and leaves other text as written", () => {
+    const content = "[open](https://example.test)";
+    expect(renderMarkdown(Card({ children: [Text(content)] }))).toBe(content);
+    expect(renderMarkdown(Card({ children: [Text(content, { markdown: false })] })))
+      .toBe("\\[open\\](https://example.test)");
+  });
+
   it("renders markdown", () => {
     const out = renderMarkdown(sample);
     expect(out).toContain("## Doc");
@@ -132,6 +139,16 @@ describe("renderers", () => {
     expect(out).toContain('href="#"');
     // Legitimate https URLs are preserved.
     expect(out).toContain('href="https://ok.example/sign"');
+  });
+
+  it("escapes attribute quotes and strips control characters from URL schemes", () => {
+    const out = renderHtml(Card({ children: [
+      LinkButton({ label: "x", url: `https://ok.example/?a=1&b="'` }),
+      LinkButton({ label: "y", url: "java\tscript:alert(1)" }),
+    ] }));
+    expect(out).toContain('href="https://ok.example/?a=1&amp;b=&quot;&#39;"');
+    expect(out).toContain('href="#"');
+    expect(out).not.toContain("script:");
   });
 
   it("does not let a safe-looking URL inject another Markdown link", () => {

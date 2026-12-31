@@ -488,6 +488,15 @@ describe("revokeToken", () => {
     });
   });
 
+  it("omits the configured workspace credential", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    const client = new AssinafyClient({ apiKey: "workspace-key", fetch: fetchImpl });
+    await client.oauth.revokeToken({ token: "t", clientId: "app-1" });
+    const headers = new Headers(fetchImpl.mock.calls[0]![1].headers);
+    expect(headers.has("x-api-key")).toBe(false);
+    expect(headers.has("authorization")).toBe(false);
+  });
+
   it("reports failed client authentication", async () => {
     const { client } = clientWith({
       "/v1/oauth/revoke": () =>

@@ -13,7 +13,7 @@
 ## Test plan
 
 - [ ] `npm run verify`
-- [ ] `npm run test:integration` (if API-affecting; needs sandbox credentials)
+- [ ] `npm run test:integration` (if API-affecting; needs test credentials)
 
 ## Checklist
 
